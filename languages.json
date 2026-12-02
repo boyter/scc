@@ -1569,6 +1569,7 @@
     ]
   },
   "Clojure": {
+    "codetokens": ["\\\"", "\\;", "\\\\"],
     "complexitychecks": [
       "(for ",
       "(when ",
@@ -1587,9 +1588,15 @@
     "extensions": ["clj", "cljc"],
     "line_comment": [";"],
     "multi_line": [],
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ]
   },
   "ClojureScript": {
+    "codetokens": ["\\\"", "\\;", "\\\\"],
     "complexitychecks": [
       "for ",
       "for(",
@@ -1606,7 +1613,12 @@
     "extensions": ["cljs"],
     "line_comment": [";"],
     "multi_line": [],
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ]
   },
   "Closure Template": {
     "complexitychecks": [
