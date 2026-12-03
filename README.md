@@ -350,6 +350,7 @@ Flags:
   -h, --help                                help for scc
       --hotspots                            render the hotspots report (files ranked by complexity × change frequency over recent git history)
       --ignore-file stringArray             path to an additional gitignore-format ignore file, applied from the scan root; repeat to add more, later files and any in-tree ignore files take precedence
+      --ignore-header-comments              omit comment-only lines before the first code line from line and comment counts
   -i, --include-ext strings                 limit to file extensions [comma separated list: e.g. go,java,js]
       --include-symlinks                    if set will count symlink files
   -l, --languages                           print supported languages and extensions
@@ -1030,6 +1031,13 @@ A bare `--report` is non-destructive: if `scc-report.html` already exists in the
 | `--report-skip LIST` | Comma-separated sections to omit: `cocomo`, `locomo`, `hotspots`, `coupling`, `authors`, `timeline`, `files`, `uloc`, `linelength`, `card`. |
 
 The git-history sections (hotspots, coupling, authors, timelines) only render when the directory is a git repository; outside a repo they're omitted gracefully. The report embeds an OpenGraph share card as a `data:` URL so links unfurl on most social platforms — pass `--report-skip card` to drop it.
+
+### Header Comments
+
+Use `--ignore-header-comments` to omit a leading license or other comment-only
+lines from the **Lines** and **Comment** columns. Blank lines still count.
+A line that contains code ends the header, even if it also contains a comment.
+Unique-line and line-length statistics also omit the header comments.
 
 ### Large File Detection
 
