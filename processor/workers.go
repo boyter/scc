@@ -1263,25 +1263,31 @@ func (h *headerComments) recordRange(first, count int) {
 
 func (job *FileJob) reportedLines() iter.Seq[string] {
 	content := string(job.Content)
-	if job.headerComments == nil || len(job.headerComments.ranges) == 0 {
-		return strings.SplitSeq(strings.TrimRight(content, "\n"), "\n")
-	}
-	return func(yield func(string) bool) {
-		ranges := job.headerComments.ranges
+	if h := job.headerComments; h != nil && len(h.ranges) > 0 {
+		ranges := h.ranges
+		var blanks strings.Builder
 		lineNumber := 0
-		for line := range strings.SplitSeq(strings.TrimSuffix(content, "\n"), "\n") {
+		for line := range strings.Lines(content) {
 			lineNumber++
-			if len(ranges) > 0 && lineNumber >= ranges[0].Start {
-				if lineNumber+1 == ranges[0].Start+ranges[0].Count {
-					ranges = ranges[1:]
+			content = content[len(line):]
+			if lineNumber < ranges[0].Start {
+				blanks.WriteString(line)
+			} else if lineNumber+1 == ranges[0].Start+ranges[0].Count {
+				ranges = ranges[1:]
+				if len(ranges) == 0 {
+					break
 				}
-				continue
-			}
-			if !yield(line) {
-				return
 			}
 		}
+		if blanks.Len() > 0 {
+			blanks.WriteString(content)
+			content = blanks.String()
+		}
+		if len(content) == 0 {
+			return strings.Lines("")
+		}
 	}
+	return strings.SplitSeq(strings.TrimRight(content, "\n"), "\n")
 }
 
 // CountStats will process the fileJob

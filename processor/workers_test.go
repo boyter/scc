@@ -1394,13 +1394,26 @@ const n = 1;
 		previousUloc, previousMaxMean := UlocMode, MaxMean
 		UlocMode, MaxMean = true, true
 		t.Cleanup(func() { UlocMode, MaxMean = previousUloc, previousMaxMean })
-		for _, specialised := range []bool{false, true} {
-			SpecialisedCounters = specialised
-			job := FileJob{Language: "C"}
-			job.SetContent("/* license\n\n */\n\n// another heading\ncode();\n// keep\n\n")
-			CountStats(&job)
-			if job.Lines != 4 || job.Uloc != 3 || !reflect.DeepEqual(job.LineLength, []int{0, 7, 7, 0}) {
-				t.Errorf("specialised=%t: got %d lines, %d unique, lengths %v", specialised, job.Lines, job.Uloc, job.LineLength)
+		for _, tc := range []struct {
+			content string
+			lines   int64
+			unique  int
+			lengths []int
+		}{
+			{"/* license\n\n */\n\n// heading\ncode();\n// keep\n\n", 4, 3, []int{0, 7, 7}},
+			{"// heading\nint n;\n\n\n", 3, 1, []int{6}},
+			{"// one\n\n// two\n\n", 2, 1, []int{0}},
+			{"// one\n \n// two\n\n\n", 3, 1, []int{1}},
+			{"// one\n// two", 0, 0, nil},
+		} {
+			for _, specialised := range []bool{false, true} {
+				SpecialisedCounters = specialised
+				job := FileJob{Language: "C"}
+				job.SetContent(tc.content)
+				CountStats(&job)
+				if job.Lines != tc.lines || job.Uloc != tc.unique || !reflect.DeepEqual(job.LineLength, tc.lengths) {
+					t.Errorf("%q, specialised=%t: got %d lines, %d unique, lengths %v", tc.content, specialised, job.Lines, job.Uloc, job.LineLength)
+				}
 			}
 		}
 	})
