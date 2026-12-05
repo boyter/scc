@@ -4585,6 +4585,7 @@
     "quotes": [{"start": "\"", "end": "\""}]
   },
   "Lisp": {
+    "codetokens": ["#\\;"],
     "complexitychecks": [
       "for ",
       "for(",
@@ -4602,7 +4603,12 @@
     "line_comment": [";"],
     "multi_line": [["#|", "|#"]],
     "nestedmultiline": true,
-    "quotes": [],
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ],
     "shebangs": ["sbcl"]
   },
   "LiveScript": {
@@ -6706,6 +6712,7 @@
     "quotes": [{"start": "'", "end": "'", "ignoreEscape": true}]
   },
   "Racket": {
+    "codetokens": ["#\\;"],
     "complexitychecks": [
       "(if",
       "(cond",
@@ -7524,6 +7531,7 @@
     ]
   },
   "Scheme": {
+    "codetokens": ["#\\;"],
     "complexitychecks": [
       "for ",
       "for(",
@@ -7541,7 +7549,12 @@
     "line_comment": [";"],
     "multi_line": [["#|", "|#"]],
     "nestedmultiline": true,
-    "quotes": [],
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ],
     "shebangs": []
   },
   "Scons": {
