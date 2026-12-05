@@ -2422,6 +2422,7 @@
     "quotes": []
   },
   "Emacs Lisp": {
+    "codetokens": ["?\"", "?;", "?\\;"],
     "complexitychecks": [
       "for ",
       "for(",
@@ -2438,7 +2439,12 @@
     "extensions": ["el"],
     "line_comment": [";"],
     "multi_line": [],
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ]
   },
   "EmiT": {
     "complexitychecks": [
