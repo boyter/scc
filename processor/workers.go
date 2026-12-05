@@ -4,6 +4,7 @@ package processor
 
 import (
 	"bytes"
+	"iter"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1232,12 +1233,70 @@ func prepareString(langFeatures LanguageFeature, fileJob *FileJob, index, tokenL
 	return index + max(tokenLength, 1) - 1, ignoreEscape, endString
 }
 
+// headerComments tracks comment-only lines before the first code line.
+// Unique-line and character statistics also need their physical line numbers.
+type headerComments struct {
+	count  int64
+	ranges []LineRange
+}
+
+func (h *headerComments) record(code, first, count int64) {
+	if h == nil || code != 0 {
+		return
+	}
+	h.count += count
+	if UlocMode || MaxMean {
+		h.recordRange(int(first), int(count))
+	}
+}
+
+func (h *headerComments) recordRange(first, count int) {
+	if n := len(h.ranges); n > 0 {
+		previous := &h.ranges[n-1]
+		if previous.Start+previous.Count == first {
+			previous.Count += count
+			return
+		}
+	}
+	h.ranges = append(h.ranges, LineRange{Start: first, Count: count})
+}
+
+func (job *FileJob) reportedLines() iter.Seq[string] {
+	content := string(job.Content)
+	if h := job.headerComments; h != nil && len(h.ranges) > 0 {
+		ranges := h.ranges
+		var blanks strings.Builder
+		lineNumber := 0
+		for line := range strings.Lines(content) {
+			lineNumber++
+			content = content[len(line):]
+			if lineNumber < ranges[0].Start {
+				blanks.WriteString(line)
+			} else if lineNumber+1 == ranges[0].Start+ranges[0].Count {
+				ranges = ranges[1:]
+				if len(ranges) == 0 {
+					break
+				}
+			}
+		}
+		if blanks.Len() > 0 {
+			blanks.WriteString(content)
+			content = blanks.String()
+		}
+		if len(content) == 0 {
+			return strings.Lines("")
+		}
+	}
+	return strings.SplitSeq(strings.TrimRight(content, "\n"), "\n")
+}
+
 // CountStats will process the fileJob
 // If the file contains anything even just a newline its line count should be >= 1.
 // If the file has a size of 0 its line count should be 0.
 // Newlines belong to the line they started on so a file of \n means only 1 line
 // This is the 'hot' path for the application and needs to be as fast as possible
 func CountStats(fileJob *FileJob) {
+	fileJob.headerComments = nil
 	// For determining duplicates we need the below. The reason for creating
 	// the byte array here is to avoid GC pressure. MD5 is in the standard library
 	// and is fast enough to not warrant murmur3 hashing. No need to be
@@ -1293,6 +1352,18 @@ func CountStats(fileJob *FileJob) {
 		fileJob.ContentByteType = make([]byte, fileJob.Bytes)
 	}
 
+	if IgnoreHeaderComments {
+		fileJob.headerComments = &headerComments{}
+		// Keep physical line numbers for callbacks, per-line complexity and the
+		// large-file cutoff. A file stopped by the cutoff has nil Content.
+		defer func() {
+			if fileJob.Content != nil {
+				fileJob.Lines -= fileJob.headerComments.count
+				fileJob.Comment -= fileJob.headerComments.count
+			}
+		}()
+	}
+
 	bomSkip := checkBomSkip(fileJob)
 
 	// The main loop lives in its own function so a language with a counter of
@@ -1314,14 +1385,14 @@ func CountStats(fileJob *FileJob) {
 
 	if UlocMode {
 		uloc := map[string]struct{}{}
-		for l := range strings.SplitSeq(strings.TrimRight(string(fileJob.Content), "\n"), "\n") {
+		for l := range fileJob.reportedLines() {
 			uloc[l] = struct{}{}
 		}
 		fileJob.Uloc = len(uloc)
 	}
 
 	if MaxMean {
-		for l := range strings.SplitSeq(strings.TrimRight(string(fileJob.Content), "\n"), "\n") {
+		for l := range fileJob.reportedLines() {
 			fileJob.LineLength = append(fileJob.LineLength, len(l))
 		}
 	}
@@ -1651,7 +1722,7 @@ func (ctx processorContext) processFile(job *FileJob) bool {
 	if UlocMode {
 		ulocMutex.Lock()
 
-		for l := range strings.SplitSeq(strings.TrimRight(string(job.Content), "\n"), "\n") {
+		for l := range job.reportedLines() {
 			ulocGlobalCount[l] = struct{}{}
 
 			_, ok := ulocLanguageCount[job.Language]
@@ -1956,6 +2027,7 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 					printTraceF("%s line %d ended with state: %d: counted as code", fileJob.Location, fileJob.Lines, currentState)
 				}
 			case SComment, SMulticomment, SMulticommentBlank:
+				fileJob.headerComments.record(fileJob.Code, fileJob.Lines, 1)
 				fileJob.Comment++
 				if langFeatures.LineSplice {
 					currentState = resetLineState(currentState, spliced, ignoreEscape)
@@ -1983,6 +2055,7 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 					printTraceF("%s line %d ended with state: %d: counted as blank", fileJob.Location, fileJob.Lines, currentState)
 				}
 			case SDocString:
+				fileJob.headerComments.record(fileJob.Code, fileJob.Lines, 1)
 				fileJob.Comment++
 				if fileJob.Callback != nil {
 					if !fileJob.Callback.ProcessLine(fileJob, fileJob.Lines, LINE_COMMENT) {
