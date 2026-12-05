@@ -3619,7 +3619,16 @@
     "line_comment": ["--"],
     "multi_line": [["{-", "-}"]],
     "nestedmultiline": true,
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "'",
+        "start": "'\""
+      }
+    ]
   },
   "Haxe": {
     "complexitychecks": [
