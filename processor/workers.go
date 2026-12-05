@@ -250,7 +250,9 @@ func markCode(fileJob *FileJob, start, end int) {
 // That is the length Match reported, except for a check that runs to the very
 // end of the file, where Match comes up a byte short. Stepping that short left
 // the last byte to be read again on its own, which in Zen C counts the second ?
-// of a ?? that ends the file as a check of its own.
+// of a ?? that ends the file as a check of its own. It is also the length the
+// RPG and CL word checks are made against: a byte short, the F of an IF that
+// ends the file reads as the rest of a longer word and the IF is not counted.
 func checkLength(tokens *Trie, content []byte, index, offsetJump int) int {
 	if index+offsetJump == len(content)-1 && tokens.whole(content[index:]) {
 		return offsetJump + 1
@@ -267,7 +269,8 @@ func checkLength(tokens *Trie, content []byte, index, offsetJump int) int {
 func countCheckOnLastByte(fileJob *FileJob, index int, langFeatures LanguageFeature) {
 	switch tokenType, offsetJump, _ := langFeatures.Tokens.Match(fileJob.Content[index:]); tokenType {
 	case TComplexity:
-		if (index == 0 || !isIdentifierContinue(fileJob.Content[index-1])) && ibmiComplexityToken(fileJob, index, offsetJump) {
+		length := checkLength(langFeatures.Tokens, fileJob.Content, index, offsetJump)
+		if (index == 0 || !isIdentifierContinue(fileJob.Content[index-1])) && ibmiComplexityToken(fileJob, index, length) {
 			fileJob.Complexity++
 			fileJob.bumpComplexityLine()
 			fileJob.bumpCognitive()
@@ -669,7 +672,8 @@ func codeState(
 			}
 
 		case TComplexity:
-			if (index == 0 || !isIdentifierContinue(content[index-1])) && ibmiComplexityToken(fileJob, index, offsetJump) {
+			length := checkLength(langFeatures.Tokens, content, i, offsetJump)
+			if (index == 0 || !isIdentifierContinue(content[index-1])) && ibmiComplexityToken(fileJob, index, length) {
 				fileJob.Complexity++
 				fileJob.bumpComplexityLine()
 				fileJob.bumpCognitive()
@@ -680,7 +684,7 @@ func codeState(
 			// A jump to the end falls out of the loop rather than going back to
 			// where the token began, which would have the next scan start inside
 			// it and count the 為是 after all when 恆為是 ends the last line.
-			i += checkLength(langFeatures.Tokens, content, i, offsetJump) - 1
+			i += length - 1
 
 		case TComplexityPostfix:
 			countComplexityPostfix(fileJob, index, offsetJump, langFeatures.PostfixExcludes)
@@ -782,7 +786,8 @@ func codeStateSlow(
 				}
 
 			case TComplexity:
-				if (index == 0 || !isIdentifierContinue(fileJob.Content[index-1])) && ibmiComplexityToken(fileJob, index, offsetJump) {
+				length := checkLength(langFeatures.Tokens, fileJob.Content, i, offsetJump)
+				if (index == 0 || !isIdentifierContinue(fileJob.Content[index-1])) && ibmiComplexityToken(fileJob, index, length) {
 					fileJob.Complexity++
 					fileJob.bumpComplexityLine()
 					fileJob.bumpCognitive()
@@ -791,7 +796,7 @@ func codeStateSlow(
 				// (e.g. 為是 inside 恆為是) is not also counted. See #466. index
 				// follows the jump, so a loop that ends here reports where it
 				// landed, as codeState does. The bytes stepped over are code.
-				end := i + checkLength(langFeatures.Tokens, fileJob.Content, i, offsetJump) - 1
+				end := i + length - 1
 				markCode(fileJob, i+1, end)
 				i, index = end, end
 
@@ -935,7 +940,8 @@ func blankState(
 		if fileJob.ContentByteType != nil {
 			fileJob.ContentByteType[index] = ByteTypeCode
 		}
-		if (index == 0 || !isIdentifierContinue(fileJob.Content[index-1])) && ibmiComplexityToken(fileJob, index, offsetJump) {
+		length := checkLength(langFeatures.Tokens, fileJob.Content, index, offsetJump)
+		if (index == 0 || !isIdentifierContinue(fileJob.Content[index-1])) && ibmiComplexityToken(fileJob, index, length) {
 			fileJob.Complexity++
 			fileJob.bumpComplexityLine()
 			fileJob.bumpCognitive()
@@ -943,7 +949,7 @@ func blankState(
 		// Skip past the matched token so a shorter token overlapping it
 		// (e.g. 為是 inside 恆為是) is not also counted. See #466. The bytes
 		// stepped over are code.
-		end := index + checkLength(langFeatures.Tokens, fileJob.Content, index, offsetJump) - 1
+		end := index + length - 1
 		markCode(fileJob, index, end)
 		index = end
 
