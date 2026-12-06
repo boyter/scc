@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1220,6 +1221,42 @@ func TestReadmeReportSkipSections(t *testing.T) {
 	}
 }
 
+func assertCSVByFileLanguages(t *testing.T, out string, want map[string]string, absent []string) {
+	t.Helper()
+	records, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse csv output: %v\n%s", err, out)
+	}
+	if len(records) == 0 {
+		t.Fatalf("empty csv output")
+	}
+
+	got := make(map[string]string, len(records)-1)
+	for _, rec := range records[1:] {
+		if len(rec) < 3 {
+			t.Fatalf("unexpected csv row %q in:\n%s", rec, out)
+		}
+		got[rec[2]] = rec[0]
+	}
+
+	for file, wantLang := range want {
+		gotLang, ok := got[file]
+		if !ok {
+			t.Errorf("expected file %q in csv output, missing from:\n%s", file, out)
+			continue
+		}
+		if gotLang != wantLang {
+			t.Errorf("file %q language = %q, want %q", file, gotLang, wantLang)
+		}
+	}
+
+	for _, file := range absent {
+		if gotLang, ok := got[file]; ok {
+			t.Errorf("expected file %q to be absent from csv output, got %q in:\n%s", file, gotLang, out)
+		}
+	}
+}
+
 func TestGeneratedDirs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -1229,6 +1266,7 @@ func TestGeneratedDirs(t *testing.T) {
 		"vendor/lib.cpp":           "int lib = 1;\n",
 		"src/main.cpp":             "int main() { return 0; }\n",
 		"src/generated.cpp":        "int normal = 1;\n",
+		"src/marked.cpp":           "// Code generated. DO NOT EDIT.\nint marked = 1;\n",
 	}
 	for rel, body := range files {
 		full := filepath.Join(dir, rel)
@@ -1245,18 +1283,14 @@ func TestGeneratedDirs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, line := range strings.Split(out, "\n") {
-			switch {
-			case strings.Contains(line, "bidi.cpp") && !strings.HasPrefix(line, "C++ (gen),"):
-				t.Errorf("test/generated/bidi.cpp should be C++ (gen), got %q", line)
-			case strings.Contains(line, "keep.cpp") && !strings.HasPrefix(line, "C++ (gen),"):
-				t.Errorf("other/generated/keep.cpp should be C++ (gen), got %q", line)
-			case strings.Contains(line, "main.cpp") && !strings.HasPrefix(line, "C++,"):
-				t.Errorf("src/main.cpp should be C++, got %q", line)
-			case strings.Contains(line, "generated.cpp") && !strings.HasPrefix(line, "C++,"):
-				t.Errorf("src/generated.cpp should not match directory name, got %q", line)
-			}
-		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"keep.cpp":      "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
 	})
 
 	t.Run("no-gen excludes generated dirs", func(t *testing.T) {
@@ -1264,12 +1298,11 @@ func TestGeneratedDirs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(out, "bidi.cpp") || strings.Contains(out, "keep.cpp") {
-			t.Errorf("--no-gen should exclude files in generated dirs, output:\n%s", out)
-		}
-		if !strings.Contains(out, "main.cpp") || !strings.Contains(out, "generated.cpp") {
-			t.Errorf("--no-gen should keep non-generated files, output:\n%s", out)
-		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, []string{"bidi.cpp", "keep.cpp", "marked.cpp"})
 	})
 
 	t.Run("trailing slash matches identically", func(t *testing.T) {
@@ -1277,14 +1310,14 @@ func TestGeneratedDirs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(out, "C++ (gen),") || !strings.Contains(out, "bidi.cpp") {
-			t.Errorf("trailing slash spec should match generated dir, output:\n%s", out)
-		}
-		for _, line := range strings.Split(out, "\n") {
-			if strings.Contains(line, "bidi.cpp") && !strings.HasPrefix(line, "C++ (gen),") {
-				t.Errorf("test/generated/bidi.cpp should be C++ (gen) with trailing slash, got %q", line)
-			}
-		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"keep.cpp":      "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
 	})
 
 	t.Run("multi-segment dir matches exact subpath", func(t *testing.T) {
@@ -1292,14 +1325,14 @@ func TestGeneratedDirs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, line := range strings.Split(out, "\n") {
-			switch {
-			case strings.Contains(line, "bidi.cpp") && !strings.HasPrefix(line, "C++ (gen),"):
-				t.Errorf("test/generated/bidi.cpp should be C++ (gen), got %q", line)
-			case strings.Contains(line, "keep.cpp") && !strings.HasPrefix(line, "C++,"):
-				t.Errorf("other/generated/keep.cpp should remain C++, got %q", line)
-			}
-		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"keep.cpp":      "C++",
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
 	})
 
 	t.Run("comma-separated dirs match both", func(t *testing.T) {
@@ -1307,15 +1340,13 @@ func TestGeneratedDirs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, line := range strings.Split(out, "\n") {
-			switch {
-			case strings.Contains(line, "bidi.cpp") && !strings.HasPrefix(line, "C++ (gen),"):
-				t.Errorf("test/generated/bidi.cpp should be C++ (gen), got %q", line)
-			case strings.Contains(line, "lib.cpp") && !strings.HasPrefix(line, "C++ (gen),"):
-				t.Errorf("vendor/lib.cpp should be C++ (gen), got %q", line)
-			case strings.Contains(line, "main.cpp") && !strings.HasPrefix(line, "C++,"):
-				t.Errorf("src/main.cpp should remain C++, got %q", line)
-			}
-		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"keep.cpp":      "C++ (gen)",
+			"lib.cpp":       "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
 	})
 }

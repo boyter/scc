@@ -852,17 +852,9 @@ func TestGeneratedDirsConfigAndCLIUnion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Go (gen),") {
-		t.Errorf("expected Go (gen) rows for config+CLI union, output:\n%s", out)
-	}
-	for _, line := range strings.Split(out, "\n") {
-		switch {
-		case strings.Contains(line, "a.go") && !strings.HasPrefix(line, "Go (gen),"):
-			t.Errorf("vendor/a.go from config should be Go (gen), got %q", line)
-		case strings.Contains(line, "b.go") && !strings.HasPrefix(line, "Go (gen),"):
-			t.Errorf("generated/b.go from CLI should be Go (gen), got %q", line)
-		case strings.Contains(line, "main.go") && !strings.HasPrefix(line, "Go,"):
-			t.Errorf("src/main.go should remain Go, got %q", line)
-		}
-	}
+	assertCSVByFileLanguages(t, out, map[string]string{
+		"a.go":    "Go (gen)",
+		"b.go":    "Go (gen)",
+		"main.go": "Go",
+	}, nil)
 }

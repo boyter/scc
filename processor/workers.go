@@ -1328,19 +1328,26 @@ func isGeneratedDir(location string, dirs []string) bool {
 		return false
 	}
 
-	loc := filepath.ToSlash(location)
-	for dir := path.Dir(loc); dir != "." && dir != "" && dir != "/"; {
-		for _, raw := range dirs {
-			d := normalizeGeneratedDir(raw)
-			if d != "" && dirMatchesSuffix(dir, d) {
+	baseDir := path.Dir(filepath.ToSlash(location))
+	if baseDir == "." || baseDir == "" || baseDir == "/" {
+		return false
+	}
+
+	for _, raw := range dirs {
+		d := normalizeGeneratedDir(raw)
+		if d == "" {
+			continue
+		}
+		for dir := baseDir; ; {
+			if dirMatchesSuffix(dir, d) {
 				return true
 			}
+			idx := strings.LastIndexByte(dir, '/')
+			if idx <= 0 {
+				break
+			}
+			dir = dir[:idx]
 		}
-		parent := path.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
 	}
 	return false
 }

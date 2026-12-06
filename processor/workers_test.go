@@ -2191,6 +2191,11 @@ func TestIsGeneratedDir(t *testing.T) {
 		{name: "extensionless nested filename", location: "src/generated", dirs: []string{"generated"}, want: false},
 		{name: "degenerate specs ignored", location: "src/main.cpp", dirs: []string{"", ".", "/", ".."}, want: false},
 		{name: "empty location", location: "", dirs: []string{"generated"}, want: false},
+		{name: "root-level absolute dir match", location: "/generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "root-level absolute dir mismatch", location: "/generated/a.cpp", dirs: []string{"other"}, want: false},
+		{name: "top-level ancestor under absolute path", location: "/repo/test/generated/a.cpp", dirs: []string{"repo"}, want: true},
+		{name: "windows-style drive path match", location: "C:/generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "windows-style drive path mismatch", location: "C:/src/a.cpp", dirs: []string{"generated"}, want: false},
 	}
 
 	for _, tc := range cases {
