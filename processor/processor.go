@@ -3,6 +3,7 @@
 package processor
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -28,6 +29,10 @@ var Files = false
 
 // Languages indicates if the command line should print out the supported languages
 var Languages = false
+
+// LanguagesFile is an optional JSON file whose definitions replace built-in
+// languages by name or add new languages before file detection is configured.
+var LanguagesFile = ""
 
 // ListCounters indicates if the command line should print out the languages that
 // have a scanner written for them rather than being counted by the generic loop.
@@ -1027,6 +1032,38 @@ func processFlags() {
 	printDebugF("Dryness: %t", Dryness)
 }
 
+// LoadLanguagesFile merges language definitions from a JSON file in the same
+// format as languages.json. An existing name replaces that built-in definition;
+// a new name adds a language. Call it before ProcessConstants so detection and
+// language features are built from the resulting database.
+func LoadLanguagesFile(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read languages file: %w", err)
+	}
+
+	var definitions map[string]Language
+	if err := json.Unmarshal(data, &definitions); err != nil {
+		return fmt.Errorf("parse languages file: %w", err)
+	}
+	if len(definitions) == 0 {
+		return fmt.Errorf("parse languages file: no language definitions")
+	}
+	for name := range definitions {
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("parse languages file: language names must not be empty")
+		}
+	}
+
+	for name, definition := range definitions {
+		languageDatabase[name] = definition
+		LanguageFeaturesMutex.Lock()
+		delete(LanguageFeatures, name)
+		LanguageFeaturesMutex.Unlock()
+	}
+	return nil
+}
+
 // LanguageDatabase provides access to the internal language database
 // useful for consuming applications wanting to consume and use
 func LanguageDatabase() map[string]Language {
@@ -1055,6 +1092,13 @@ var ulocLanguageCount = map[string]map[string]struct{}{}
 
 // Process is the main entry point of the command line it sets everything up and starts running
 func Process() {
+	if LanguagesFile != "" {
+		if err := LoadLanguagesFile(LanguagesFile); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	if Languages {
 		PrintLanguages(os.Stdout)
 		return
