@@ -207,7 +207,7 @@ func TestRegisterFlagsExhaustive(t *testing.T) {
 		"report-title", "include-ext", "exclude-ext", "exclude-file", "languages",
 		"avg-wage", "overhead", "eaf", "sloccount-format", "no-cocomo",
 		"cocomo-project-type", "no-size", "no-hborder", "size-unit", "no-complexity",
-		"no-duplicates", "min-gen", "min", "gen", "generated-markers", "no-min-gen",
+		"no-duplicates", "min-gen", "min", "gen", "generated-dirs", "generated-markers", "no-min-gen",
 		"no-min", "no-gen", "min-gen-line-length", "not-match", "output", "sort",
 		"trace", "verbose", "wide", "no-large", "include-symlinks", "large-line-count",
 		"large-byte-count", "count-as", "count-as-pattern", "format-multi",
@@ -827,5 +827,42 @@ func TestNoConfigFastPathWritesFile(t *testing.T) {
 	}
 	if info, statErr := os.Stat(target); statErr != nil || info.Size() == 0 {
 		t.Errorf("no-config fast path: CLI -o should write the file")
+	}
+}
+
+func TestGeneratedDirsConfigAndCLIUnion(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		".sccconfig":     "--generated-dirs vendor\n",
+		"vendor/a.go":    "package vendor\n",
+		"generated/b.go": "package gen\n",
+		"src/main.go":    "package main\nfunc main() {}\n",
+	}
+	for rel, body := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out, err := runSCCDir(t, dir, noGlobalConfig, "-f", "csv", "--by-file", "--generated-dirs", "generated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Go (gen),") {
+		t.Errorf("expected Go (gen) rows for config+CLI union, output:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		switch {
+		case strings.Contains(line, "a.go") && !strings.HasPrefix(line, "Go (gen),"):
+			t.Errorf("vendor/a.go from config should be Go (gen), got %q", line)
+		case strings.Contains(line, "b.go") && !strings.HasPrefix(line, "Go (gen),"):
+			t.Errorf("generated/b.go from CLI should be Go (gen), got %q", line)
+		case strings.Contains(line, "main.go") && !strings.HasPrefix(line, "Go,"):
+			t.Errorf("src/main.go should remain Go, got %q", line)
+		}
 	}
 }

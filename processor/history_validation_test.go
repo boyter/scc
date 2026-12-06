@@ -30,6 +30,7 @@ func resetHistoryFlagState(t *testing.T) {
 		MinifiedGenerated      bool
 		Minified               bool
 		Generated              bool
+		GeneratedDirs          []string
 		IgnoreMinifiedGenerate bool
 		IgnoreMinified         bool
 		IgnoreGenerated        bool
@@ -45,6 +46,7 @@ func resetHistoryFlagState(t *testing.T) {
 		append([]string(nil), DirFilePaths...),
 		Files, UlocMode, Dryness, MaxMean, Duplicates,
 		MinifiedGenerated, Minified, Generated,
+		append([]string(nil), GeneratedDirs...),
 		IgnoreMinifiedGenerate, IgnoreMinified, IgnoreGenerated,
 		Cocomo, Locomo, CostComparison, SLOCCountFormat, NoLarge,
 		SortBy,
@@ -55,6 +57,7 @@ func resetHistoryFlagState(t *testing.T) {
 	DirFilePaths = []string{}
 	Files, UlocMode, Dryness, MaxMean, Duplicates = false, false, false, false, false
 	MinifiedGenerated, Minified, Generated = false, false, false
+	GeneratedDirs = nil
 	IgnoreMinifiedGenerate, IgnoreMinified, IgnoreGenerated = false, false, false
 	Cocomo, Locomo, CostComparison, SLOCCountFormat, NoLarge = false, false, false, false, false
 	SortBy = "files"
@@ -65,6 +68,7 @@ func resetHistoryFlagState(t *testing.T) {
 		DirFilePaths = saved.DirFilePaths
 		Files, UlocMode, Dryness, MaxMean, Duplicates = saved.Files, saved.UlocMode, saved.Dryness, saved.MaxMean, saved.Duplicates
 		MinifiedGenerated, Minified, Generated = saved.MinifiedGenerated, saved.Minified, saved.Generated
+		GeneratedDirs = saved.GeneratedDirs
 		IgnoreMinifiedGenerate, IgnoreMinified, IgnoreGenerated = saved.IgnoreMinifiedGenerate, saved.IgnoreMinified, saved.IgnoreGenerated
 		Cocomo, Locomo, CostComparison, SLOCCountFormat, NoLarge = saved.Cocomo, saved.Locomo, saved.CostComparison, saved.SLOCCountFormat, saved.NoLarge
 		SortBy = saved.SortBy
@@ -222,5 +226,20 @@ func TestValidateCleanInputProducesNoWarnings(t *testing.T) {
 
 	if buf.Len() != 0 {
 		t.Errorf("expected no warnings for clean input, got: %q", buf.String())
+	}
+}
+
+func TestValidateWarnsOnGeneratedDirs(t *testing.T) {
+	resetHistoryFlagState(t)
+	Hotspots = true
+	GeneratedDirs = []string{"generated"}
+
+	var buf bytes.Buffer
+	if err := validateHistoryFlags(&buf); err != nil {
+		t.Fatalf("unexpected error: %s", err.Error())
+	}
+
+	if !strings.Contains(buf.String(), "--generated-dirs") {
+		t.Errorf("expected --generated-dirs in ignored list, got: %q", buf.String())
 	}
 }

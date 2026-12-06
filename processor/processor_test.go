@@ -301,3 +301,46 @@ func TestSetupCountRulesUnknownBaseSkipped(t *testing.T) {
 		t.Error("no compiled rule should be created for an unknown base language")
 	}
 }
+
+func TestProcessConstantsGeneratedDirs(t *testing.T) {
+	prevDirs := append([]string(nil), GeneratedDirs...)
+	t.Cleanup(func() {
+		GeneratedDirs = prevDirs
+	})
+
+	GeneratedDirs = []string{"./generated/", "vendor/", "", ".", "/", "..", "test/gen/"}
+	ProcessConstants()
+
+	want := []string{"generated", "vendor", "test/gen"}
+	if len(GeneratedDirs) != len(want) {
+		t.Fatalf("GeneratedDirs = %v, want %v", GeneratedDirs, want)
+	}
+	for i := range want {
+		if GeneratedDirs[i] != want[i] {
+			t.Errorf("GeneratedDirs[%d] = %q, want %q", i, GeneratedDirs[i], want[i])
+		}
+	}
+}
+
+func TestProcessFlagsGeneratedDirsImpliesGen(t *testing.T) {
+	prevGenerated := Generated
+	prevDirs := append([]string(nil), GeneratedDirs...)
+	t.Cleanup(func() {
+		Generated = prevGenerated
+		GeneratedDirs = prevDirs
+	})
+
+	Generated = false
+	GeneratedDirs = nil
+	processFlags()
+	if Generated {
+		t.Error("Generated should remain false when GeneratedDirs is empty")
+	}
+
+	Generated = false
+	GeneratedDirs = []string{"generated"}
+	processFlags()
+	if !Generated {
+		t.Error("Generated should become true when GeneratedDirs is non-empty")
+	}
+}
