@@ -433,3 +433,53 @@ func TestNewFileJobDuplicateCounting(t *testing.T) {
 		t.Error("Expected nil for duplicate file through symlink, but got a FileJob")
 	}
 }
+
+func TestDetectForJobExtensionFilters(t *testing.T) {
+	ProcessConstants()
+	defer func() {
+		AllowListExtensions = []string{}
+		ExcludeListExtensions = []string{}
+	}()
+
+	names := []string{"main.go", "B.GO", "script.py", "README.md", "lib.lua"}
+
+	tests := []struct {
+		name    string
+		allow   []string
+		exclude []string
+		want    []string
+	}{
+		{"no filters", nil, nil, []string{"main.go", "B.GO", "script.py", "README.md", "lib.lua"}},
+		{"include go,py", []string{"go", "py"}, nil, []string{"main.go", "B.GO", "script.py"}},
+		{"include GO", []string{"GO"}, nil, []string{"main.go", "B.GO"}},
+		{"include Go,PY", []string{"Go", "PY"}, nil, []string{"main.go", "B.GO", "script.py"}},
+		{"exclude md", nil, []string{"md"}, []string{"main.go", "B.GO", "script.py", "lib.lua"}},
+		{"exclude MD", nil, []string{"MD"}, []string{"main.go", "B.GO", "script.py", "lib.lua"}},
+		{"exclude Go", nil, []string{"Go"}, []string{"script.py", "README.md", "lib.lua"}},
+		{"include go exclude go", []string{"go"}, []string{"go"}, nil},
+		{"include GO exclude go", []string{"GO"}, []string{"go"}, nil},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			AllowListExtensions = tc.allow
+			ExcludeListExtensions = tc.exclude
+
+			var got []string
+			for _, n := range names {
+				if _, ok := detectForJob(n, n); ok {
+					got = append(got, n)
+				}
+			}
+
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %v want %v", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("got %v want %v", got, tc.want)
+				}
+			}
+		})
+	}
+}
