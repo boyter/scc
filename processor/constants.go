@@ -13459,6 +13459,7 @@ var languageDatabase = map[string]Language{
 		FileNames:       []string{},
 		SheBangs: []string{
 			"raku",
+			"perl6",
 		},
 	},
 	"Razor": {

@@ -67,9 +67,17 @@ func DetectSheBang(content []byte) (string, error) {
 		return "", err
 	}
 
+	base := strings.TrimRight(cmd, "0123456789.")
+
 	for k, v := range ShebangLookup {
 		if slices.Contains(v, cmd) {
 			// detects both full path and env usage
+			return k, nil
+		}
+	}
+
+	for k, v := range ShebangLookup {
+		if slices.Contains(v, base) {
 			return k, nil
 		}
 	}

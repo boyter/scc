@@ -6885,7 +6885,7 @@
         "start": "｢"
       }
     ],
-    "shebangs": ["raku"]
+    "shebangs": ["raku", "perl6"]
   },
   "Razor": {
     "complexitychecks": [
