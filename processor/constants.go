@@ -3052,7 +3052,15 @@ var languageDatabase = map[string]Language{
 				"*/",
 			},
 		},
-		Quotes:          []Quote{},
+		Quotes: []Quote{
+			{
+				Start:        "\"",
+				End:          "\"",
+				IgnoreEscape: true,
+				DocString:    false,
+				Delimited:    false,
+			},
+		},
 		NestedMultiLine: false,
 		LineSplice:      false,
 		Escape:          "",

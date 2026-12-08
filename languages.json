@@ -1527,7 +1527,13 @@
     "extensions": ["circom"],
     "line_comment": ["//"],
     "multi_line": [["/*", "*/"]],
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "ignoreEscape": true,
+        "start": "\""
+      }
+    ]
   },
   "Clipper": {
     "complexitychecks": [
