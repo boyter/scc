@@ -917,6 +917,7 @@ func TestSpecificLanguages(t *testing.T) {
 		"Bicep",
 		"Bitbucket Pipeline",
 		"Blueprint",
+		"Blyx",
 		"Boo",
 		"Bosque",
 		"Bru",

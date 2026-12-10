@@ -797,6 +797,37 @@
       }
     ]
   },
+  "Blyx": {
+    "complexitychecks": [
+      "for ",
+      "if ",
+      "while ",
+      "loop ",
+      "loop{",
+      "else ",
+      "else{",
+      "match ",
+      "|| ",
+      "&& ",
+      "!= ",
+      "== "
+    ],
+    "extensions": ["blyx"],
+    "line_comment": ["//"],
+    "multi_line": [["/*", "*/"]],
+    "nestedmultiline": true,
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "'",
+        "start": "'"
+      }
+    ],
+    "shebangs": ["blyx"]
+  },
   "Boo": {
     "complexitychecks": [
       "for ",

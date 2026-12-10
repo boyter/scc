@@ -1,0 +1,25 @@
+#!/usr/bin/env blyx
+//! Blyx sample program for scc language tests.
+
+const SCALE: i64 = 2;
+
+/* outer /* nested */ comment */
+fn score(n: i64) -> i64 {
+    if n <= 0 {
+        return 0;
+    }
+    n * SCALE // inline comment
+}
+
+fn main() {
+    let label = "not // a comment /* either */";
+    let ch = 'x';
+    let mut total = 0;
+    for i in 1..=5 {
+        total += score(i);
+    }
+    assert_eq!(total, 30);
+    println!(label);
+    println!(ch);
+    println!(total);
+}

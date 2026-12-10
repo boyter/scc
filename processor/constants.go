@@ -1645,6 +1645,64 @@ var languageDatabase = map[string]Language{
 		FileNames:       []string{},
 		SheBangs:        []string{},
 	},
+	"Blyx": {
+		LineComment: []string{
+			"//",
+		},
+		ComplexityChecks: []string{
+			"for ",
+			"if ",
+			"while ",
+			"loop ",
+			"loop{",
+			"else ",
+			"else{",
+			"match ",
+			"|| ",
+			"&& ",
+			"!= ",
+			"== ",
+		},
+		Extensions: []string{
+			"blyx",
+		},
+		ExtensionFile: false,
+		MultiLine: [][]string{
+			{
+				"/*",
+				"*/",
+			},
+		},
+		Quotes: []Quote{
+			{
+				Start:        "\"",
+				End:          "\"",
+				IgnoreEscape: false,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
+				Start:        "'",
+				End:          "'",
+				IgnoreEscape: false,
+				DocString:    false,
+				Delimited:    false,
+			},
+		},
+		NestedMultiLine: true,
+		LineSplice:      false,
+		Escape:          "",
+		CaseInsensitive: false,
+		CommentIsWord:   false,
+		CodeTokens:      []string{},
+		Heredoc:         false,
+		Keywords:        []string{},
+		Heuristics:      []Heuristic{},
+		FileNames:       []string{},
+		SheBangs: []string{
+			"blyx",
+		},
+	},
 	"Boo": {
 		LineComment: []string{
 			"//",
