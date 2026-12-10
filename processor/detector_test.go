@@ -345,6 +345,95 @@ func TestDetectSheBangEnvSplitString(t *testing.T) {
 	}
 }
 
+func TestDetectSheBangVersionedInterpreter(t *testing.T) {
+	ProcessConstants()
+
+	cases := map[string]string{
+		"#!/usr/bin/python3.12":                "Python",
+		"#!/bin/sh":                            "Shell",
+		"#!/usr/bin/env python3.12":            "Python",
+		"#!/usr/bin/python3.12 -u":             "Python",
+		"#!/usr/bin/python3.12.1":              "Python",
+		"#!/usr/bin/env perl5.36":              "Perl",
+		"#!/usr/bin/perl5.36 -w":               "Perl",
+		"#!/usr/bin/lua5.4":                    "Lua",
+		"#!/usr/bin/env lua5.4":                "Lua",
+		"#!/usr/bin/ruby3.2":                   "Ruby",
+		"#!/usr/bin/env ruby3.2":               "Ruby",
+		"#!/usr/bin/php8.2":                    "PHP",
+		"#!/usr/bin/env -S python3.12 -u":      "Python",
+		"#!/usr/bin/env -Spython3.12":          "Python",
+		"#!/usr/bin/env --split-string lua5.4": "Lua",
+		"#!/usr/bin/python3":                   "Python",
+		"#!/usr/bin/python2":                   "Python",
+		"#!/usr/bin/perl5":                     "Perl",
+		"#!/usr/bin/php5":                      "PHP",
+		"#!/usr/bin/env python3":               "Python",
+	}
+	for shebang, want := range cases {
+		got, err := DetectSheBang([]byte(shebang))
+		if err != nil || got != want {
+			t.Errorf("DetectSheBang(%q) = %q, %v; want %q", shebang, got, err, want)
+		}
+	}
+}
+
+func TestDetectSheBangExactMatchBeatsTrimmed(t *testing.T) {
+	ProcessConstants()
+
+	for range 200 {
+		for _, shebang := range []string{"#!/usr/bin/perl6", "#!/usr/bin/env perl6", "#!/usr/bin/perl6 -e"} {
+			got, err := DetectSheBang([]byte(shebang))
+			if err != nil || got != "Raku" {
+				t.Fatalf("DetectSheBang(%q) = %q, %v; want Raku", shebang, got, err)
+			}
+		}
+	}
+}
+
+func TestDetectSheBangExactMatchBeatsTrimmedSynthetic(t *testing.T) {
+	saved := ShebangLookup
+	t.Cleanup(func() { ShebangLookup = saved })
+
+	ShebangLookup = map[string][]string{
+		"Base":  {"zzinterp"},
+		"Exact": {"zzinterp9"},
+		"Other": {"zzother"},
+	}
+
+	for range 200 {
+		got, err := DetectSheBang([]byte("#!/usr/bin/env zzinterp9"))
+		if err != nil || got != "Exact" {
+			t.Fatalf("got %q, %v; want Exact", got, err)
+		}
+		got, err = DetectSheBang([]byte("#!/usr/bin/zzinterp9.1"))
+		if err != nil || got != "Base" {
+			t.Fatalf("got %q, %v; want Base", got, err)
+		}
+	}
+}
+
+func TestDetectSheBangVersionedInterpreterUnknown(t *testing.T) {
+	ProcessConstants()
+
+	cases := []string{
+		"#!/usr/bin/foo3.1",
+		"#!/usr/bin/env foo3.1",
+		"#!/usr/bin/3.12",
+		"#!/usr/bin/env 3.12",
+		"#!/usr/bin/.",
+		"#!/usr/bin/pythonx3.12",
+		"#!/usr/bin/python3.12x",
+		"#!/usr/bin/python-3.12",
+	}
+	for _, shebang := range cases {
+		got, err := DetectSheBang([]byte(shebang))
+		if got != "" || err == nil {
+			t.Errorf("DetectSheBang(%q) = %q, %v; want unknown shebang", shebang, got, err)
+		}
+	}
+}
+
 // Randomly try things to see what happens
 func TestScanSheBangFuzz(t *testing.T) {
 	for range 1000 {
