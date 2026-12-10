@@ -374,6 +374,7 @@ func registerFlags(flags *pflag.FlagSet, b *flagBindings) {
 	// Registered with an empty default; the real default is merged back post-parse.
 	flags.StringSliceVarP(sliceVar(&processor.ExcludeFilename), "exclude-file", "n", []string{}, "ignore files with matching names")
 	flags.BoolVarP(boolVar(&processor.Languages), "languages", "l", false, "print supported languages and extensions")
+	flags.StringVar(strVar(&processor.LanguagesFile), "languages-file", "", "path to a languages.json file that replaces built-in languages or adds new ones")
 	flags.Int64Var(int64Var(&processor.AverageWage), "avg-wage", 56286, "average wage value used for basic COCOMO calculation")
 	flags.Float64Var(floatVar(&processor.Overhead), "overhead", 2.4, "set the overhead multiplier for corporate overhead (facilities, equipment, accounting, etc.)")
 	flags.Float64Var(floatVar(&processor.EAF), "eaf", 1.0, "the effort adjustment factor derived from the cost drivers (1.0 if rated nominal)")

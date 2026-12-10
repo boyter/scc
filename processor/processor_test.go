@@ -3,6 +3,8 @@
 package processor
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -107,6 +109,54 @@ func TestPrintLanguages(t *testing.T) {
 	PrintLanguages(result)
 	if !strings.Contains(result.String(), "Go Template (tmpl,gohtml,gotxt)\n") {
 		t.Fatal("printLanguages test failed")
+	}
+}
+
+func TestLoadLanguagesFile(t *testing.T) {
+	const name = "Custom Language File Test"
+	original, existed := languageDatabase[name]
+	defer func() {
+		if existed {
+			languageDatabase[name] = original
+		} else {
+			delete(languageDatabase, name)
+		}
+		LanguageFeaturesMutex.Lock()
+		delete(LanguageFeatures, name)
+		LanguageFeaturesMutex.Unlock()
+	}()
+
+	path := filepath.Join(t.TempDir(), "languages.json")
+	first := `{"Custom Language File Test":{"extensions":["scccustom"],"line_comment":["//"]}}`
+	if err := os.WriteFile(path, []byte(first), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadLanguagesFile(path); err != nil {
+		t.Fatalf("LoadLanguagesFile: %v", err)
+	}
+	if got := languageDatabase[name].Extensions; len(got) != 1 || got[0] != "scccustom" {
+		t.Fatalf("unexpected extensions after first load: %v", got)
+	}
+
+	second := `{"Custom Language File Test":{"extensions":["scccustom2"],"line_comment":["#"]}}`
+	if err := os.WriteFile(path, []byte(second), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadLanguagesFile(path); err != nil {
+		t.Fatalf("LoadLanguagesFile replacement: %v", err)
+	}
+	if got := languageDatabase[name].Extensions; len(got) != 1 || got[0] != "scccustom2" {
+		t.Fatalf("definition was not replaced: %v", got)
+	}
+	if got := languageDatabase[name].LineComment; len(got) != 1 || got[0] != "#" {
+		t.Fatalf("unexpected line comments after replacement: %v", got)
+	}
+
+	if err := os.WriteFile(path, []byte(`{`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadLanguagesFile(path); err == nil {
+		t.Fatal("expected malformed JSON to return an error")
 	}
 }
 

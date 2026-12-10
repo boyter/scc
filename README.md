@@ -354,6 +354,7 @@ Flags:
   -i, --include-ext strings                 limit to file extensions [comma separated list: e.g. go,java,js]
       --include-symlinks                    if set will count symlink files
   -l, --languages                           print supported languages and extensions
+      --languages-file string               path to a languages.json file that replaces built-in languages or adds new ones
       --large-byte-count int                number of bytes a file can contain before being removed from output (default 1000000)
       --large-line-count int                number of lines a file can contain before being removed from output (default 40000)
       --list-counters                       print the languages that have a scanner of their own and exit
@@ -1730,6 +1731,8 @@ Results are returned as JSON with the history window walked. With `file`, each p
 ### Adding/Modifying Languages
 
 To add or modify a language you will need to edit the `languages.json` file in the root of the project, and then run `go generate` to build it into the application. You can then `go install` or `go build` as normal to produce the binary with your modifications.
+
+For local experiments or custom language definitions without rebuilding, pass `--languages-file path/to/languages.json`. The file uses the same schema as the repository's `languages.json`. Definitions are merged by language name: a matching name replaces that built-in language, and a new name adds a language. The file is loaded before extension and shebang detection, and also applies to `scc --languages`.
 
 IBM i source is recognized as RPG (`.rpg`), RPGLE (`.rpgle`), SQLRPGLE
 (`.sqlrpgle`), and IBM i CL (`.clp`, `.clle`, `.cmd`). Command-source declarations
