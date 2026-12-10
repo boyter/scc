@@ -6519,7 +6519,21 @@
     "line_comment": ["--"],
     "multi_line": [["{-", "-}"]],
     "nestedmultiline": true,
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "\"\"\"",
+        "ignoreEscape": true,
+        "start": "\"\"\""
+      },
+      {
+        "end": "'",
+        "start": "'\""
+      }
+    ]
   },
   "Python": {
     "complexitychecks": [
