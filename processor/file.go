@@ -107,7 +107,7 @@ func detectForJob(path, name string) (nameGuess, bool) {
 	if len(AllowListExtensions) != 0 {
 		ok := false
 		for _, x := range AllowListExtensions {
-			if x == extension {
+			if strings.EqualFold(x, extension) {
 				ok = true
 			}
 		}
@@ -122,7 +122,7 @@ func detectForJob(path, name string) (nameGuess, bool) {
 	if len(ExcludeListExtensions) != 0 {
 		ok := true
 		for _, x := range ExcludeListExtensions {
-			if x == extension {
+			if strings.EqualFold(x, extension) {
 				ok = false
 			}
 		}
