@@ -2174,7 +2174,12 @@
     "extensions": ["dot", "gv"],
     "line_comment": ["//", "#"],
     "multi_line": [["/*", "*/"]],
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ]
   },
   "IBM i DDS": {
     "complexitychecks": [],
