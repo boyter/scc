@@ -356,6 +356,9 @@ var GcFileCount = 10000
 var gcPercent = -1
 var isLazy = false
 
+// IgnoreHeaderComments omits comment-only lines before the first code line from line and comment totals.
+var IgnoreHeaderComments bool
+
 // NoLarge if set true will ignore files over a certain number of lines or bytes
 var NoLarge = false
 

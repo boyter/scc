@@ -1329,11 +1329,13 @@ type linecounter struct {
 	comments int
 	code     int
 	loc      int
+	lastLine int64
 	stop     bool
 }
 
 func (l *linecounter) ProcessLine(job *FileJob, currentLine int64, lineType LineType) bool {
 	l.loc++
+	l.lastLine = currentLine
 	switch lineType {
 	case LINE_BLANK:
 		l.blanks++
@@ -1343,6 +1345,96 @@ func (l *linecounter) ProcessLine(job *FileJob, currentLine int64, lineType Line
 		l.code++
 	}
 	return !l.stop
+}
+
+func TestIgnoreHeaderComments(t *testing.T) {
+	ProcessConstants()
+	previous, previousCounters := IgnoreHeaderComments, SpecialisedCounters
+	IgnoreHeaderComments = true
+	t.Cleanup(func() { IgnoreHeaderComments, SpecialisedCounters = previous, previousCounters })
+
+	for _, tc := range []struct {
+		name, language, content string
+		code, comments, blank   int64
+	}{
+		{"reported example", "Python", "# This is a python file\nprint('Hello World!')\n", 1, 0, 0},
+		{"license and body", "C", "/* copyright\n * license\n */\n\nint n; // note\n// keep\n", 1, 1, 1},
+		{"blank before header", "Python", "\n# heading\n\nprint(1)\n", 1, 0, 2},
+		{"code on closing line", "C", "/* license\n */ int n;\n// keep", 1, 1, 0},
+		{"only comments", "C", "// license\r\n// notice", 0, 0, 0},
+		{"string literal", "Python", "print('# license')\n# keep", 1, 1, 0},
+		{"module docstring", "Python", "\"\"\"license\nnotice\n\"\"\"\nprint(1)\n# keep", 1, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, specialised := range []bool{false, true} {
+				SpecialisedCounters = specialised
+				job := &FileJob{Language: tc.language}
+				job.SetContent(tc.content)
+				CountStats(job)
+				if job.Lines != tc.code+tc.comments+tc.blank || job.Comment != tc.comments || job.Code != tc.code || job.Blank != tc.blank {
+					t.Errorf("specialised=%t: got %d lines, %d code, %d comments, %d blanks", specialised, job.Lines, job.Code, job.Comment, job.Blank)
+				}
+			}
+		})
+	}
+	t.Run("JavaScript regular expression", func(t *testing.T) {
+		SpecialisedCounters = true
+		job := FileJob{Language: "JavaScript"}
+		job.SetContent(`// license
+const quotes = /["']/;
+// keep
+const n = 1;
+`)
+		CountStats(&job)
+		if job.Lines != 3 || job.Code != 2 || job.Comment != 1 {
+			t.Errorf("got %d lines, %d code, %d comments", job.Lines, job.Code, job.Comment)
+		}
+	})
+	t.Run("unique lines and lengths", func(t *testing.T) {
+		previousUloc, previousMaxMean := UlocMode, MaxMean
+		UlocMode, MaxMean = true, true
+		t.Cleanup(func() { UlocMode, MaxMean = previousUloc, previousMaxMean })
+		for _, tc := range []struct {
+			content string
+			lines   int64
+			unique  int
+			lengths []int
+		}{
+			{"/* license\n\n */\n\n// heading\ncode();\n// keep\n\n", 4, 3, []int{0, 7, 7}},
+			{"// heading\nint n;\n\n\n", 3, 1, []int{6}},
+			{"// one\n\n// two\n\n", 2, 1, []int{0}},
+			{"// one\n \n// two\n\n\n", 3, 1, []int{1}},
+			{"// one\n// two", 0, 0, nil},
+		} {
+			for _, specialised := range []bool{false, true} {
+				SpecialisedCounters = specialised
+				job := FileJob{Language: "C"}
+				job.SetContent(tc.content)
+				CountStats(&job)
+				if job.Lines != tc.lines || job.Uloc != tc.unique || !reflect.DeepEqual(job.LineLength, tc.lengths) {
+					t.Errorf("%q, specialised=%t: got %d lines, %d unique, lengths %v", tc.content, specialised, job.Lines, job.Uloc, job.LineLength)
+				}
+			}
+		}
+	})
+	t.Run("physical line numbers", func(t *testing.T) {
+		var callback linecounter
+		job := FileJob{Language: "Go", Callback: &callback, TrackComplexityLines: true}
+		job.SetContent("// license\n\nif ready {\n}\n")
+		CountStats(&job)
+		if job.Lines != 3 || callback.lastLine != 4 || callback.comments != 1 || !reflect.DeepEqual(job.ComplexityLine, []int64{0, 0, 1, 0}) {
+			t.Errorf("got %d lines, callback %+v, complexity by line %v", job.Lines, callback, job.ComplexityLine)
+		}
+	})
+	t.Run("callback stops in header", func(t *testing.T) {
+		callback := linecounter{stop: true}
+		job := FileJob{Language: "Go", Callback: &callback}
+		job.SetContent("// license\npackage demo\n")
+		CountStats(&job)
+		if job.Lines != 0 || job.Comment != 0 || callback.lastLine != 1 || callback.comments != 1 {
+			t.Errorf("got %d lines, %d comments, callback %+v", job.Lines, job.Comment, callback)
+		}
+	})
 }
 
 func TestCountStatsCallback(t *testing.T) {

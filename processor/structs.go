@@ -202,6 +202,7 @@ type FileJob struct {
 	ComplexityLine       []int64 `json:"-"`
 	CognitiveLine        []int64 `json:"-"` // per-line cognitive weight; populated only when TrackComplexityLines and Cognitive are both enabled
 	WeightedComplexity   float64
+	headerComments       *headerComments
 	Callback             FileJobCallback `json:"-"`
 	Binary               bool
 	Minified             bool

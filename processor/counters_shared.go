@@ -43,6 +43,7 @@ type counterState = int64
 // produce more would have to be let past the guard first, and the guard has a
 // test of its own now.
 type counterTally struct {
+	header     *headerComments
 	Lines      int64
 	Code       int64
 	Comment    int64
@@ -311,6 +312,7 @@ func bulkLines(tally *counterTally, state counterState, n int64) counterState {
 	if isCodeLineState(state) {
 		tally.Code++
 	} else {
+		tally.header.record(tally.Code, tally.Lines-n+1, 1)
 		tally.Comment++
 	}
 
@@ -319,6 +321,7 @@ func bulkLines(tally *counterTally, state counterState, n int64) counterState {
 		if isCodeLineState(state) {
 			tally.Code += n
 		} else {
+			tally.header.record(tally.Code, tally.Lines-n+1, n)
 			tally.Comment += n
 		}
 	}
@@ -594,6 +597,7 @@ type counterStep func(index int, state counterState) (int, counterState)
 // loop does. A binary marker or a state leaving the index past the end both end
 // the count there.
 func countLoopShared(fileJob *FileJob, tally *counterTally, bomSkip, endPoint int, splice spliceRule, step counterStep) bool {
+	tally.header = fileJob.headerComments
 	content := fileJob.Content
 	total := int(fileJob.Bytes)
 	state := counterState(SBlank)
@@ -635,6 +639,7 @@ func countLoopShared(fileJob *FileJob, tally *counterTally, bomSkip, endPoint in
 				tally.Code++
 				state = resetCounterLineState(content, index, state, splice)
 			case SComment, SMulticomment, SMulticommentBlank:
+				tally.header.record(tally.Code, tally.Lines, 1)
 				tally.Comment++
 				state = resetCounterLineState(content, index, state, splice)
 			case SDocString:
@@ -643,6 +648,7 @@ func countLoopShared(fileJob *FileJob, tally *counterTally, bomSkip, endPoint in
 				// them counts as comment, which is the whole of what makes a
 				// Python docstring a comment and a triple quoted string opened
 				// after code on the line not one.
+				tally.header.record(tally.Code, tally.Lines, 1)
 				tally.Comment++
 			case SBlank:
 				tally.Blank++

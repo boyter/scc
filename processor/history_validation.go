@@ -73,6 +73,7 @@ func collectIgnoredHistoryFlags() []string {
 	add(Locomo, "--locomo")
 	add(CostComparison, "--cost-comparison")
 	add(SLOCCountFormat, "--sloccount-format")
+	add(IgnoreHeaderComments, "--ignore-header-comments")
 	add(NoLarge, "--no-large")
 
 	sort := strings.ToLower(strings.TrimSpace(SortBy))
