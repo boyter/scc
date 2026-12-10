@@ -9010,7 +9010,23 @@
     "extensions": ["vcl"],
     "line_comment": ["#", "//"],
     "multi_line": [["/*", "*/"]],
-    "quotes": []
+    "quotes": [
+      {
+        "end": "\"\"\"",
+        "ignoreEscape": true,
+        "start": "\"\"\""
+      },
+      {
+        "end": "\"}",
+        "ignoreEscape": true,
+        "start": "{\""
+      },
+      {
+        "end": "\"",
+        "ignoreEscape": true,
+        "start": "\""
+      }
+    ]
   },
   "Verilog": {
     "complexitychecks": [
