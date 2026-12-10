@@ -66,3 +66,27 @@ func TestFixedRPGComplexityDisabled(t *testing.T) {
 		t.Fatalf("disabled complexity = %d", job.Complexity)
 	}
 }
+
+func TestIBMiComplexityCheckEndsFile(t *testing.T) {
+	ProcessConstants()
+	for _, tc := range []struct {
+		language, content string
+		want              int64
+	}{
+		{"RPGLE", "**FREE\nx = 1;\nif", 1},
+		{"RPGLE", "**FREE\nx = 1; if", 1},
+		{"RPGLE", "**FREE\nx = 1;\nifname", 0},
+		{"RPGLE", "**FREE\nCOMP", 0},
+		{"IBM i CL", "PGM\nIF", 1},
+		{"IBM i CL", "PGM\nMONMSG", 1},
+		{"IBM i CL", "PGM\nlabel: IF", 1},
+	} {
+		for _, classify := range []bool{false, true} {
+			job := &FileJob{Language: tc.language, Content: []byte(tc.content), Bytes: int64(len(tc.content)), ClassifyContent: classify}
+			CountStats(job)
+			if job.Complexity != tc.want {
+				t.Errorf("%s %q (classify %v): got %d, want %d", tc.language, tc.content, classify, job.Complexity, tc.want)
+			}
+		}
+	}
+}
