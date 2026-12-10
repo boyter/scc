@@ -761,3 +761,28 @@ func BenchmarkDetermineLanguage(b *testing.B) {
 		})
 	}
 }
+
+func TestDetectSheBangUTF8BOM(t *testing.T) {
+	ProcessConstants()
+
+	bom := string([]byte{239, 187, 191})
+
+	matches := map[string]string{
+		bom + "#!/usr/bin/env python3":       "Python",
+		bom + "#!/usr/bin/env -S python3 -u": "Python",
+		bom + "#!/bin/sh":                    "Shell",
+		bom + "#!/usr/bin/perl\nprint 1;\n":  "Perl",
+	}
+	for content, want := range matches {
+		got, err := DetectSheBang([]byte(content))
+		if got != want || err != nil {
+			t.Errorf("DetectSheBang(%q) = %q, %v; want %q and no error", content, got, err, want)
+		}
+	}
+
+	for _, content := range []string{bom, bom + "not a shebang"} {
+		if got, err := DetectSheBang([]byte(content)); got != "" || err == nil {
+			t.Errorf("DetectSheBang(%q) = %q, %v; want no match and an error", content, got, err)
+		}
+	}
+}
