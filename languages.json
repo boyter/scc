@@ -4568,7 +4568,26 @@
     "line_comment": ["--"],
     "multi_line": [["/-", "-/"]],
     "nestedmultiline": true,
-    "quotes": []
+    "quotes": [
+      {
+        "ignoreEscape": true,
+        "end": "\"",
+        "start": "r\""
+      },
+      {
+        "ignoreEscape": true,
+        "end": "\"#",
+        "start": "r#\""
+      },
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "'",
+        "start": "'\""
+      }
+    ]
   },
   "License": {
     "complexitychecks": [],
