@@ -54,8 +54,14 @@ func DetectLanguage(name string) ([]string, string) {
 	return language, extension
 }
 
+// utf8BOM is the UTF-8 byte order mark, which some editors write in front of a
+// file. It is not part of the shebang, so it has to be skipped before looking
+// for one.
+var utf8BOM = []byte{239, 187, 191}
+
 // DetectSheBang given some content attempt to determine if it has a #! that maps to a known language and return the language
 func DetectSheBang(content []byte) (string, error) {
+	content = bytes.TrimPrefix(content, utf8BOM)
 	if !bytes.HasPrefix(content, []byte("#!")) {
 		return "", errMissingShebang
 	}
