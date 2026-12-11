@@ -194,6 +194,30 @@ func TestCountAsStillBeatsClaim(t *testing.T) {
 	}
 }
 
+// TestCountAsBeatsFilenameClaim mirrors the review repro: a custom language
+// claiming a whole filename must not outrank an explicit --count-as, because
+// the filename table is consulted before the extension table.
+func TestCountAsBeatsFilenameClaim(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "special.zig"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fname := `{"X": {"filenames": ["special.zig"], "line_comment": ["//"]}}`
+	if err := os.WriteFile(filepath.Join(dir, "x.json"), []byte(fname), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runSCCDir(t, dir, noGlobalConfig,
+		"--no-cocomo", "--by-file", "--format", "csv",
+		"--languages-file", "x.json", "--count-as", "special.zig:Zig")
+	if err != nil {
+		t.Fatalf("scc failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Zig,special.zig") {
+		t.Errorf("--count-as did not outrank the filename claim, output:\n%s", out)
+	}
+}
+
 func TestNoLanguagesFileFlagNoBehaviourChange(t *testing.T) {
 	// Without the flag, a .my file is unknown and must be counted exactly as
 	// before: this test locks the default path against accidental change.

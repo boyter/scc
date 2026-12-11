@@ -69,11 +69,14 @@ func restoreEntry(t *testing.T, name string, had bool, previous Language) {
 	})
 }
 
-// restoreClaims snapshots the claim tables so a test's claims never leak
-// into another test or into the ProcessConstants-driven tests.
+// restoreClaims swaps in fresh claim tables for the duration of the test and
+// puts the originals back afterwards. Swapping the references rather than
+// copying matters: LoadCustomLanguages writes the maps in place, so saving
+// and restoring the same reference would keep the test's claims.
 func restoreClaims(t *testing.T) {
 	t.Helper()
 	savedExt, savedFile, savedShebang := customExtensionClaims, customFilenameClaims, customShebangClaims
+	customExtensionClaims, customFilenameClaims, customShebangClaims = map[string]string{}, map[string]string{}, map[string]string{}
 	t.Cleanup(func() {
 		customExtensionClaims, customFilenameClaims, customShebangClaims = savedExt, savedFile, savedShebang
 	})
@@ -488,6 +491,246 @@ func BenchmarkLoadCustomLanguagesNone(b *testing.B) {
 	for range b.N {
 		if err := LoadCustomLanguages(nil); err != nil {
 			b.Fatal(err)
+		}
+	}
+}
+
+// --- Review findings round 1 (Claude review of the claim feature) ---
+
+// loadThatMustNotPanic turns a panic inside LoadCustomLanguages into a test
+// failure, so a malformed-definition bug reports instead of crashing the run.
+func loadThatMustNotPanic(t *testing.T, paths []string) (err error) {
+	t.Helper()
+	defer func() {
+		if r := recover(); r != nil {
+			t.Fatalf("LoadCustomLanguages panicked: %v", r)
+		}
+	}()
+	return LoadCustomLanguages(paths)
+}
+
+func TestMalformedDefinitionsRejected(t *testing.T) {
+	cases := []struct {
+		name string
+		json string
+	}{
+		{"single element multi_line pair", `{"MyLang": {"extensions": ["my"], "multi_line": [["/*"]]}}`},
+		{"empty multi_line element", `{"MyLang": {"extensions": ["my"], "multi_line": [["", "*/"]]}}`},
+		{"empty complexitycheck", `{"MyLang": {"extensions": ["my"], "complexitychecks": [""]}}`},
+		{"empty line_comment", `{"MyLang": {"extensions": ["my"], "line_comment": [""]}}`},
+		{"empty quote start", `{"MyLang": {"extensions": ["my"], "quotes": [{"start": "", "end": "\""}]}}`},
+		{"empty quote end", `{"MyLang": {"extensions": ["my"], "quotes": [{"start": "\"", "end": ""}]}}`},
+		{"empty extension", `{"MyLang": {"extensions": [""], "line_comment": ["//"]}}`},
+		{"empty filename", `{"MyLang": {"filenames": [""], "line_comment": ["//"]}}`},
+		{"empty keyword", `{"MyLang": {"extensions": ["my"], "keywords": [""]}}`},
+		{"empty shebang", `{"MyLang": {"shebangs": [""], "line_comment": ["//"]}}`},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			captureWarnings(t)
+			restoreClaims(t)
+			restoreEntry(t, "MyLang", false, Language{})
+
+			path := writeTempLanguagesFile(t, "bad.json", tc.json)
+			err := loadThatMustNotPanic(t, []string{path})
+			if err == nil {
+				t.Fatalf("expected rejection of %s", tc.name)
+			}
+			if !strings.Contains(err.Error(), "MyLang") || !strings.Contains(err.Error(), "bad.json") {
+				t.Errorf("error %q does not name language and file", err)
+			}
+			if _, ok := languageDatabase["MyLang"]; ok {
+				t.Error("rejected language must not be merged")
+			}
+		})
+	}
+}
+
+func TestTrailingGarbageRejected(t *testing.T) {
+	restoreClaims(t)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	path := writeTempLanguagesFile(t, "trail.json", `{"MyLang": {"extensions": ["my"]}}}`)
+	err := loadThatMustNotPanic(t, []string{path})
+	if err == nil {
+		t.Fatal("trailing data after the JSON object must be rejected")
+	}
+	if _, ok := languageDatabase["MyLang"]; ok {
+		t.Error("rejected file must not be merged")
+	}
+}
+
+func TestOverriddenBuiltinCounterFallsBackToGeneric(t *testing.T) {
+	// A custom file that redefines a language with a hand-written counter
+	// must count with the user's rules, not the built-in scanner's.
+	captureWarnings(t)
+	restoreClaims(t)
+
+	savedDispatch, hadDispatch := counterDispatch["Go"]
+	savedFeatures, hadFeatures := LanguageFeatures["Go"]
+	savedLang, hadLang := languageDatabase["Go"]
+	savedLazy := isLazy
+	t.Cleanup(func() {
+		isLazy = savedLazy
+		delete(LanguageFeatures, "Go")
+		if hadFeatures {
+			LanguageFeatures["Go"] = savedFeatures
+		}
+		if hadDispatch {
+			counterDispatch["Go"] = savedDispatch
+		}
+		if hadLang {
+			languageDatabase["Go"] = savedLang
+		}
+		ProcessConstants()
+	})
+
+	override := `{"Go": {"extensions": ["go"], "line_comment": ["#"]}}`
+	path := writeTempLanguagesFile(t, "go.json", override)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	isLazy = true
+	delete(LanguageFeatures, "Go")
+	LoadLanguageFeature("Go")
+
+	job := FileJob{Language: "Go"}
+	job.SetContent("# one\n# two\n")
+	CountStats(&job)
+
+	if job.Comment != 2 || job.Code != 0 {
+		t.Errorf("override ignored by the specialised counter: Comment=%d Code=%d, want 2/0", job.Comment, job.Code)
+	}
+}
+
+func TestCountAsOutranksFilenameClaim(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "X", false, Language{})
+
+	savedCountAs := CountAs
+	t.Cleanup(func() {
+		CountAs = savedCountAs
+		delete(languageDatabase, "X")
+		ProcessConstants()
+	})
+
+	custom := `{"X": {"filenames": ["special.zig"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "x.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	CountAs = "special.zig:Zig"
+	ProcessConstants()
+
+	if got := FilenameToLanguage["special.zig"]; got == "X" {
+		t.Error("a filename claim outranked an explicit --count-as")
+	}
+	if got := ExtensionToLanguage["special.zig"]; len(got) != 1 || got[0] != "Zig" {
+		t.Errorf("ExtensionToLanguage[special.zig] = %v, want [Zig]", got)
+	}
+}
+
+func TestCaseVariantBaseLanguageIsDeterministic(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "java", false, Language{})
+
+	custom := `{"java": {"extensions": ["jl"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "lower.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	first, ok := resolveBaseLanguage("JAVA")
+	if !ok {
+		t.Fatal("resolveBaseLanguage(JAVA) failed")
+	}
+	for range 20 {
+		got, _ := resolveBaseLanguage("JAVA")
+		if got != first {
+			t.Fatalf("resolveBaseLanguage(JAVA) is nondeterministic: %q then %q", first, got)
+		}
+	}
+}
+
+func TestUppercaseExtensionIsNormalised(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "Up", false, Language{})
+
+	custom := `{"Up": {"extensions": ["ZIG"], "filenames": ["SPECIAL.ZIG"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "upper.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	if exts := languageDatabase["Up"].Extensions; len(exts) != 1 || exts[0] != "zig" {
+		t.Errorf("Extensions = %v, want [zig] (detection lowercases lookups)", exts)
+	}
+
+	ProcessConstants()
+	t.Cleanup(func() {
+		delete(languageDatabase, "Up")
+		ProcessConstants()
+	})
+
+	if got := ExtensionToLanguage["zig"]; len(got) != 1 || got[0] != "Up" {
+		t.Errorf("ExtensionToLanguage[zig] = %v, want [Up]", got)
+	}
+	if got := FilenameToLanguage["special.zig"]; got != "Up" {
+		t.Errorf("FilenameToLanguage[special.zig] = %q, want Up", got)
+	}
+}
+
+func TestProcessConstantsLoadsLanguagesFile(t *testing.T) {
+	// The MCP server path calls ProcessConstants without Process, so the
+	// load hook must live in ProcessConstants too.
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	savedPaths, savedGuard := LanguagesFile, customLanguagesLoaded
+	t.Cleanup(func() {
+		LanguagesFile, customLanguagesLoaded = savedPaths, savedGuard
+		delete(languageDatabase, "MyLang")
+		ProcessConstants()
+	})
+
+	LanguagesFile = []string{writeTempLanguagesFile(t, "mylang.json", myLangJSON)}
+	customLanguagesLoaded = false
+
+	ProcessConstants()
+
+	if _, ok := languageDatabase["MyLang"]; !ok {
+		t.Error("ProcessConstants did not load --languages-file entries (MCP path)")
+	}
+}
+
+func TestPrintLanguagesHidesTakenOverTokens(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	custom := `{"MyLang": {"extensions": ["go"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "c.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	var sb strings.Builder
+	PrintLanguages(&sb)
+	out := sb.String()
+
+	if !strings.Contains(out, "MyLang (go)") {
+		t.Errorf("listing does not show the claimant: %q", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "Go (") && strings.Contains(line, "go") {
+			t.Errorf("listing still shows taken-over token under Go: %q", line)
 		}
 	}
 }

@@ -451,9 +451,26 @@ func ConfigureLazy(lazy bool) {
 	isLazy = lazy
 }
 
+// loadCustomLanguagesOnce merges any --languages-file definitions into the
+// table exactly once per process, whether the run arrives through Process or
+// through ProcessConstants alone (the MCP server calls the latter per tool
+// call). With the flag absent this is a single length check.
+func loadCustomLanguagesOnce() {
+	if len(LanguagesFile) == 0 || customLanguagesLoaded {
+		return
+	}
+	customLanguagesLoaded = true
+	if err := LoadCustomLanguages(LanguagesFile); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
 // ProcessConstants is responsible for setting up the language features based on the JSON file that is stored in constants
 // Needs to be called at least once in order for anything to actually happen
 func ProcessConstants() {
+	loadCustomLanguagesOnce()
+
 	startTime := makeTimestampNano()
 
 	// Reset the reverse-lookup maps so ProcessConstants is idempotent. The
@@ -587,6 +604,12 @@ func setupCountAs() {
 		target, ok := resolveBaseLanguage(t[1])
 		if ok {
 			ExtensionToLanguage[strings.ToLower(t[0])] = []string{target}
+			// A languages-file claim on this exact token would otherwise win:
+			// the filename table is consulted before the extension table, so
+			// an explicit --count-as has to clear the claim's entry here.
+			if winner, claimed := customFilenameClaims[strings.ToLower(t[0])]; claimed && FilenameToLanguage[strings.ToLower(t[0])] == winner {
+				delete(FilenameToLanguage, strings.ToLower(t[0]))
+			}
 			printDebugF("set to count extension: %s as language %s", t[0], target)
 			continue
 		}
@@ -603,11 +626,24 @@ func setupCountAs() {
 // unique) and falls back to matching a known extension. Returns the canonical
 // language name and whether it was resolved.
 func resolveBaseLanguage(target string) (string, bool) {
-	// Match by language name which is the most reliable as the name is unique
+	// An exact name match wins outright; only then is the comparison folded.
+	if _, ok := languageDatabase[target]; ok {
+		return target, true
+	}
+
+	// Folded matches are settled alphabetically so the answer never depends
+	// on map order: a custom file defining "java" alongside the built-in
+	// "Java" would otherwise make resolveBaseLanguage("JAVA") flip between
+	// runs. Matching by language name is the most reliable as the name is
+	// unique.
+	var folded string
 	for name := range languageDatabase {
-		if strings.EqualFold(name, target) {
-			return name, true
+		if strings.EqualFold(name, target) && (folded == "" || name < folded) {
+			folded = name
 		}
+	}
+	if folded != "" {
+		return folded, true
 	}
 
 	// Fall back to extension match, note this is less reliable as some
@@ -1079,7 +1115,22 @@ func PrintLanguages(dst io.Writer) {
 	})
 
 	for _, name := range names {
-		_, _ = fmt.Fprintf(dst, "%s (%s)\n", name, strings.Join(append(languageDatabase[name].Extensions, languageDatabase[name].FileNames...), ","))
+		// A token a custom language has claimed no longer belongs to this
+		// language, and the listing must not offer it twice.
+		var tokens []string
+		for _, ext := range languageDatabase[name].Extensions {
+			if winner, claimed := customExtensionClaims[ext]; claimed && winner != name {
+				continue
+			}
+			tokens = append(tokens, ext)
+		}
+		for _, fname := range languageDatabase[name].FileNames {
+			if winner, claimed := customFilenameClaims[fname]; claimed && winner != name {
+				continue
+			}
+			tokens = append(tokens, fname)
+		}
+		_, _ = fmt.Fprintf(dst, "%s (%s)\n", name, strings.Join(tokens, ","))
 	}
 }
 
@@ -1093,14 +1144,9 @@ func Process() {
 	// Custom language definitions (--languages-file, issue #462) merge over
 	// the built-in table before anything reads it, so they show up in the
 	// --languages listing and in detection alike. One len check when the flag
-	// is absent keeps the default path untouched.
-	if len(LanguagesFile) != 0 && !customLanguagesLoaded {
-		customLanguagesLoaded = true
-		if err := LoadCustomLanguages(LanguagesFile); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-	}
+	// is absent keeps the default path untouched. ProcessConstants carries the
+	// same hook for callers that never reach Process, such as the MCP server.
+	loadCustomLanguagesOnce()
 
 	if Languages {
 		PrintLanguages(os.Stdout)

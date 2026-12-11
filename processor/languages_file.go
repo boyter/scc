@@ -75,10 +75,37 @@ func LoadCustomLanguages(paths []string) error {
 		maps.Copy(merged, data)
 	}
 
+	normaliseCustomTokens(merged)
 	warnCustomLanguageOverrides(merged)
 	claimCustomLanguageTokens(merged)
+
+	// A language with a hand-written counter counts with the rules baked
+	// into that scanner, not the table. If a custom file replaces such a
+	// language, the specialised counter must stand down so the generic loop
+	// counts with the user's rules instead.
+	for name := range merged {
+		delete(counterDispatch, name)
+	}
+
 	maps.Copy(languageDatabase, merged)
 	return nil
+}
+
+// normaliseCustomTokens lowercases the extensions and filenames of the custom
+// entries. Detection lowercases its lookups (ExtensionToLanguage and
+// FilenameToLanguage are matched against strings.ToLower of the name), and
+// every built-in definition is already lowercase, so a custom "ZIG" would
+// otherwise never match. Shebang tokens are matched case-sensitively and are
+// left alone.
+func normaliseCustomTokens(merged map[string]Language) {
+	for _, lang := range merged {
+		for i, ext := range lang.Extensions {
+			lang.Extensions[i] = strings.ToLower(ext)
+		}
+		for i, fname := range lang.FileNames {
+			lang.FileNames[i] = strings.ToLower(fname)
+		}
+	}
 }
 
 // readCustomLanguagesFile decodes one file into its language map and validates
@@ -103,19 +130,67 @@ func readCustomLanguagesFile(path string) (map[string]Language, error) {
 	if err := dec.Decode(&data); err != nil {
 		return nil, fmt.Errorf("failed to parse custom languages file %q: %w", path, err)
 	}
-	if dec.More() {
+	// Anything after the object is garbage, including a stray closing brace
+	// that dec.More alone would not flag.
+	var trailing json.RawMessage
+	if err := dec.Decode(&trailing); err != io.EOF {
 		return nil, fmt.Errorf("custom languages file %q holds more than one JSON object", path)
 	}
 
 	for name, lang := range data {
-		for _, h := range lang.Heuristics {
-			if _, err := regexp.Compile(h.Pattern); err != nil {
-				return nil, fmt.Errorf("invalid heuristic regex %q for language %q in file %q: %w", h.Pattern, name, path, err)
-			}
+		if err := validateCustomLanguage(name, path, lang); err != nil {
+			return nil, err
 		}
 	}
 
 	return data, nil
+}
+
+// validateCustomLanguage rejects definitions the counting loop would choke on
+// or count silently wrong. Built-in definitions are curated; a user file is
+// not, and a panic mid-scan is worse than a refusal at load time.
+func validateCustomLanguage(name string, path string, lang Language) error {
+	tokenFields := []struct {
+		field string
+		toks  []string
+	}{
+		{"line_comment", lang.LineComment},
+		{"complexitychecks", lang.ComplexityChecks},
+		{"complexitychecks_postfix", lang.ComplexityChecksPostfix},
+		{"complexitychecks_postfix_excludes", lang.ComplexityChecksPostfixExcludes},
+		{"keywords", lang.Keywords},
+		{"extensions", lang.Extensions},
+		{"filenames", lang.FileNames},
+		{"shebangs", lang.SheBangs},
+		{"codetokens", lang.CodeTokens},
+	}
+	for _, tf := range tokenFields {
+		for _, tok := range tf.toks {
+			if tok == "" {
+				return fmt.Errorf("language %q in file %q has an empty %s token", name, path, tf.field)
+			}
+		}
+	}
+
+	for i, pair := range lang.MultiLine {
+		if len(pair) != 2 || pair[0] == "" || pair[1] == "" {
+			return fmt.Errorf("language %q in file %q has an invalid multi_line entry %d: want a pair of non-empty strings", name, path, i)
+		}
+	}
+
+	for i, q := range lang.Quotes {
+		if q.Start == "" || q.End == "" {
+			return fmt.Errorf("language %q in file %q has an invalid quotes entry %d: start and end must both be non-empty", name, path, i)
+		}
+	}
+
+	for _, h := range lang.Heuristics {
+		if _, err := regexp.Compile(h.Pattern); err != nil {
+			return fmt.Errorf("invalid heuristic regex %q for language %q in file %q: %w", h.Pattern, name, path, err)
+		}
+	}
+
+	return nil
 }
 
 // warnCustomLanguageOverrides reports, to ungated stderr, when a custom entry
