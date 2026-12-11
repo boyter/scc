@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -65,6 +66,16 @@ func restoreEntry(t *testing.T, name string, had bool, previous Language) {
 		} else {
 			delete(languageDatabase, name)
 		}
+	})
+}
+
+// restoreClaims snapshots the claim tables so a test's claims never leak
+// into another test or into the ProcessConstants-driven tests.
+func restoreClaims(t *testing.T) {
+	t.Helper()
+	savedExt, savedFile, savedShebang := customExtensionClaims, customFilenameClaims, customShebangClaims
+	t.Cleanup(func() {
+		customExtensionClaims, customFilenameClaims, customShebangClaims = savedExt, savedFile, savedShebang
 	})
 }
 
@@ -211,9 +222,10 @@ func TestLoadCustomLanguagesInvalidJSON(t *testing.T) {
 
 func TestLoadCustomLanguagesCollisionWarns(t *testing.T) {
 	warnings := captureWarnings(t)
+	restoreClaims(t)
 
-	// .go belongs to the built-in Go language; loading MyLang with that
-	// extension must warn but still succeed.
+	// .go belongs to the built-in Go language; a custom language claiming it
+	// takes the extension over rather than entering the detection contest.
 	conflicting := `{"MyLang": {"extensions": ["go"], "line_comment": ["//"]}}`
 	path := writeTempLanguagesFile(t, "conflict.json", conflicting)
 	restoreEntry(t, "MyLang", false, Language{})
@@ -224,8 +236,153 @@ func TestLoadCustomLanguagesCollisionWarns(t *testing.T) {
 	if _, ok := languageDatabase["MyLang"]; !ok {
 		t.Fatal("MyLang not merged despite warning")
 	}
-	if !strings.Contains(warnings(), "go") {
-		t.Errorf("expected warning about extension collision on 'go', got %q", warnings())
+	if !strings.Contains(warnings(), "takes over") || !strings.Contains(warnings(), "Go") {
+		t.Errorf("expected takeover warning naming Go, got %q", warnings())
+	}
+}
+
+// TestCustomExtensionClaimTakesOver is the behaviour change behind the
+// warning: a claimed extension belongs to the custom language alone, with no
+// keyword contest and no dependence on file content.
+func TestCustomExtensionClaimTakesOver(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+
+	conflicting := `{"MyLang": {"extensions": ["go"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "conflict.json", conflicting)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	ProcessConstants()
+	t.Cleanup(func() {
+		// Rebuild the tables without the custom entry so later tests see
+		// the built-in state.
+		delete(languageDatabase, "MyLang")
+		ProcessConstants()
+	})
+
+	got := ExtensionToLanguage["go"]
+	if len(got) != 1 || got[0] != "MyLang" {
+		t.Errorf("ExtensionToLanguage[go] = %v, want [MyLang] alone", got)
+	}
+}
+
+func TestCustomFilenameClaimTakesOver(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+
+	// "gemfile" belongs to the built-in Gemfile language.
+	conflicting := `{"MyLang": {"filenames": ["gemfile"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "conflict.json", conflicting)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	ProcessConstants()
+	t.Cleanup(func() {
+		delete(languageDatabase, "MyLang")
+		ProcessConstants()
+	})
+
+	if got := FilenameToLanguage["gemfile"]; got != "MyLang" {
+		t.Errorf("FilenameToLanguage[gemfile] = %q, want MyLang", got)
+	}
+}
+
+func TestCustomShebangClaimTakesOver(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+
+	// "ruby" is a built-in Ruby shebang token.
+	conflicting := `{"MyLang": {"shebangs": ["ruby"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "conflict.json", conflicting)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	ProcessConstants()
+	t.Cleanup(func() {
+		delete(languageDatabase, "MyLang")
+		ProcessConstants()
+	})
+
+	if ruby := ShebangLookup["Ruby"]; slices.Contains(ruby, "ruby") {
+		t.Errorf("built-in Ruby kept shebang token claimed by MyLang: %v", ruby)
+	}
+	if mine := ShebangLookup["MyLang"]; !slices.Contains(mine, "ruby") {
+		t.Errorf("MyLang did not take the shebang token: %v", mine)
+	}
+}
+
+func TestCustomCustomClaimDeterministic(t *testing.T) {
+	warnings := captureWarnings(t)
+	restoreClaims(t)
+
+	// Two custom languages claiming one extension: the alphabetically first
+	// wins and the loss is warned about, so the outcome never depends on map
+	// order.
+	first := `{"ZedLang": {"extensions": ["go"], "line_comment": ["//"]}}`
+	second := `{"AbeLang": {"extensions": ["go"], "line_comment": ["#"]}}`
+	p1 := writeTempLanguagesFile(t, "a.json", first)
+	p2 := writeTempLanguagesFile(t, "b.json", second)
+	restoreEntry(t, "ZedLang", false, Language{})
+	restoreEntry(t, "AbeLang", false, Language{})
+
+	if err := LoadCustomLanguages([]string{p1, p2}); err != nil {
+		t.Fatal(err)
+	}
+
+	ProcessConstants()
+	t.Cleanup(func() {
+		delete(languageDatabase, "ZedLang")
+		delete(languageDatabase, "AbeLang")
+		ProcessConstants()
+	})
+
+	got := ExtensionToLanguage["go"]
+	if len(got) != 1 || got[0] != "AbeLang" {
+		t.Errorf("ExtensionToLanguage[go] = %v, want [AbeLang] alone", got)
+	}
+	if !strings.Contains(warnings(), "AbeLang") || !strings.Contains(warnings(), "ZedLang") {
+		t.Errorf("expected warning naming both claimants, got %q", warnings())
+	}
+}
+
+func TestRedefineBuiltinIsNotATakeover(t *testing.T) {
+	warnings := captureWarnings(t)
+	restoreClaims(t)
+
+	// Redefining a built-in under its own name replaces the entry; that is an
+	// override, not a takeover, and must not warn as one.
+	redefining := `{"Go": {"extensions": ["go"], "line_comment": ["#!custom"]}}`
+	path := writeTempLanguagesFile(t, "redefine.json", redefining)
+
+	previous, had := languageDatabase["Go"]
+	restoreEntry(t, "Go", had, previous)
+
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	ProcessConstants()
+	t.Cleanup(ProcessConstants)
+
+	if w := warnings(); strings.Contains(w, "takes over") {
+		t.Errorf("redefining a built-in must not warn as a takeover, got %q", w)
+	}
+	if !strings.Contains(warnings(), "overrides") {
+		t.Errorf("expected the override warning, got %q", warnings())
+	}
+	got := ExtensionToLanguage["go"]
+	if len(got) != 1 || got[0] != "Go" {
+		t.Errorf("ExtensionToLanguage[go] = %v, want [Go] alone", got)
 	}
 }
 

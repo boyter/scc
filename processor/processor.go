@@ -468,15 +468,35 @@ func ProcessConstants() {
 
 	for name, value := range languageDatabase {
 		for _, ext := range value.Extensions {
+			// A custom language's claim owns the token alone; built-ins that
+			// also declared it drop out so detection has a single candidate.
+			if winner, claimed := customExtensionClaims[ext]; claimed && winner != name {
+				continue
+			}
 			ExtensionToLanguage[ext] = append(ExtensionToLanguage[ext], name)
 		}
 
 		for _, fname := range value.FileNames {
+			if winner, claimed := customFilenameClaims[fname]; claimed && winner != name {
+				continue
+			}
 			FilenameToLanguage[fname] = name
 		}
 
 		if len(value.SheBangs) != 0 {
-			ShebangLookup[name] = value.SheBangs
+			shebangs := value.SheBangs
+			if len(customShebangClaims) != 0 {
+				shebangs = make([]string, 0, len(value.SheBangs))
+				for _, s := range value.SheBangs {
+					if winner, claimed := customShebangClaims[s]; claimed && winner != name {
+						continue
+					}
+					shebangs = append(shebangs, s)
+				}
+			}
+			if len(shebangs) != 0 {
+				ShebangLookup[name] = shebangs
+			}
 		}
 	}
 

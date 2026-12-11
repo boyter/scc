@@ -147,6 +147,53 @@ func TestLanguagesFileConfigBadFileAttributed(t *testing.T) {
 	}
 }
 
+// TestLanguagesFileClaimBeatsBuiltin is the user-facing promise behind the
+// claim semantics: a custom language that declares an extension owned by a
+// built-in counts those files as the custom language, with no --count-as and
+// no dependence on the file's keywords.
+func TestLanguagesFileClaimBeatsBuiltin(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Foo.java"), []byte("public class Foo { int x = 1; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	kava := `{"Kava Language": {"line_comment": ["#!"], "extensions": ["java"], "escape": "\\"}}`
+	if err := os.WriteFile(filepath.Join(dir, "kava.json"), []byte(kava), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runSCCDir(t, dir, noGlobalConfig,
+		"--no-cocomo", "--by-file", "--format", "csv", "--languages-file", "kava.json")
+	if err != nil {
+		t.Fatalf("scc failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Kava Language,Foo.java") {
+		t.Errorf("claimed .java not counted as Kava Language, output:\n%s", out)
+	}
+}
+
+// TestCountAsStillBeatsClaim locks the precedence: an explicit --count-as on
+// the command line outranks a claim from a languages file.
+func TestCountAsStillBeatsClaim(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Foo.java"), []byte("public class Foo { int x = 1; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	kava := `{"Kava Language": {"line_comment": ["#!"], "extensions": ["java"], "escape": "\\"}}`
+	if err := os.WriteFile(filepath.Join(dir, "kava.json"), []byte(kava), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runSCCDir(t, dir, noGlobalConfig,
+		"--no-cocomo", "--by-file", "--format", "csv",
+		"--languages-file", "kava.json", "--count-as", "java:Java")
+	if err != nil {
+		t.Fatalf("scc failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Java,Foo.java") {
+		t.Errorf("--count-as did not outrank the claim, output:\n%s", out)
+	}
+}
+
 func TestNoLanguagesFileFlagNoBehaviourChange(t *testing.T) {
 	// Without the flag, a .my file is unknown and must be counted exactly as
 	// before: this test locks the default path against accidental change.

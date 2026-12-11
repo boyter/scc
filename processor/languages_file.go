@@ -34,6 +34,24 @@ var customLanguageWarn io.Writer = os.Stderr
 // user's file should be read, and warned about, exactly once per process.
 var customLanguagesLoaded bool
 
+// A custom language's extensions, filenames and shebangs are claims: a token
+// a custom language declares belongs to it alone, taking the token over from
+// any built-in language that also declared it. Detection then sees a single
+// candidate and the answer does not depend on file content or map order.
+// Without this a custom language on a shared extension would enter the
+// keyword-counting contest with the built-in, and an outcome that turns on
+// keywords the user never supplied is impossible to predict.
+var (
+	// customExtensionClaims maps an extension to the custom language that
+	// claims it. ProcessConstants filters the extension table through it.
+	customExtensionClaims = map[string]string{}
+	// customFilenameClaims is the same for whole filenames.
+	customFilenameClaims = map[string]string{}
+	// customShebangClaims is the same per shebang token: the token is removed
+	// from every other language's shebang list.
+	customShebangClaims = map[string]string{}
+)
+
 // LoadCustomLanguages reads and validates each file in paths, then merges the
 // result into languageDatabase. A language name in a user file replaces the
 // built-in entry of the same name; a new name is added. Later files override
@@ -57,7 +75,8 @@ func LoadCustomLanguages(paths []string) error {
 		maps.Copy(merged, data)
 	}
 
-	warnCustomLanguageConflicts(merged)
+	warnCustomLanguageOverrides(merged)
+	claimCustomLanguageTokens(merged)
 	maps.Copy(languageDatabase, merged)
 	return nil
 }
@@ -99,55 +118,94 @@ func readCustomLanguagesFile(path string) (map[string]Language, error) {
 	return data, nil
 }
 
-// warnCustomLanguageConflicts reports, to ungated stderr, when a custom entry
-// overrides a built-in language or claims an extension or filename another
-// language already uses. Neither is fatal: overriding may be exactly what the
-// user wants, and a shared extension only makes detection order decide the
-// winner.
-func warnCustomLanguageConflicts(merged map[string]Language) {
-	for name, lang := range merged {
+// warnCustomLanguageOverrides reports, to ungated stderr, when a custom entry
+// replaces a built-in language of the same name. It is not fatal: redefining
+// a built-in may be exactly what the user wants.
+func warnCustomLanguageOverrides(merged map[string]Language) {
+	for name := range merged {
 		if _, builtin := languageDatabase[name]; builtin {
 			fmt.Fprintf(customLanguageWarn, "warning: custom language %q overrides the built-in language of the same name\n", name)
 		}
-		for _, ext := range lang.Extensions {
-			if others := languagesUsingExtension(ext, name); len(others) != 0 {
-				fmt.Fprintf(customLanguageWarn, "warning: custom language %q uses extension %q also used by %s\n", name, ext, strings.Join(others, ", "))
-			}
-		}
-		for _, fname := range lang.FileNames {
-			if others := languagesUsingFilename(fname, name); len(others) != 0 {
-				fmt.Fprintf(customLanguageWarn, "warning: custom language %q uses filename %q also used by %s\n", name, fname, strings.Join(others, ", "))
-			}
-		}
 	}
 }
 
-// languagesUsingExtension names the languages already in the table that list
-// ext, excluding excludeName. It is a scan of the table rather than the
-// ExtensionToLanguage reverse index because ProcessConstants has not run yet
-// when this fires.
-func languagesUsingExtension(ext string, excludeName string) []string {
-	var found []string
-	for name, lang := range languageDatabase {
-		if name == excludeName {
-			continue
-		}
-		if slices.Contains(lang.Extensions, ext) {
-			found = append(found, name)
-		}
-	}
-	slices.Sort(found)
-	return found
+// claimCustomLanguageTokens records which custom language owns each extension,
+// filename and shebang token it declares, warning when a token is taken over
+// from a built-in language or claimed by more than one custom language. The
+// claims are consulted by ProcessConstants when the detection tables are
+// built.
+func claimCustomLanguageTokens(merged map[string]Language) {
+	extClaimants := claimantsPerToken(merged, func(l Language) []string { return l.Extensions })
+	fileClaimants := claimantsPerToken(merged, func(l Language) []string { return l.FileNames })
+	shebangClaimants := claimantsPerToken(merged, func(l Language) []string { return l.SheBangs })
+
+	claimTokens(customExtensionClaims, extClaimants, "extension", func(ext string) []string {
+		return languagesUsingField(ext, "extensions")
+	})
+	claimTokens(customFilenameClaims, fileClaimants, "filename", func(fname string) []string {
+		return languagesUsingField(fname, "filenames")
+	})
+	claimTokens(customShebangClaims, shebangClaimants, "shebang", func(token string) []string {
+		return languagesUsingField(token, "shebangs")
+	})
 }
 
-// languagesUsingFilename is languagesUsingExtension for the FileNames field.
-func languagesUsingFilename(fname string, excludeName string) []string {
+// claimantsPerToken groups the custom languages that declare each token.
+func claimantsPerToken(merged map[string]Language, tokens func(Language) []string) map[string][]string {
+	out := map[string][]string{}
+	for name, lang := range merged {
+		for _, token := range tokens(lang) {
+			out[token] = append(out[token], name)
+		}
+	}
+	return out
+}
+
+// claimTokens resolves each token's claimants to one winner and records it.
+// The alphabetically first claimant wins so the outcome never depends on map
+// or file order; built-ins that declared the same token lose it, and every
+// takeover and every custom-vs-custom conflict is warned about.
+func claimTokens(claims map[string]string, claimants map[string][]string, kind string, builtinOwners func(string) []string) {
+	for token, names := range claimants {
+		slices.Sort(names)
+		winner := names[0]
+		if len(names) > 1 {
+			fmt.Fprintf(customLanguageWarn, "warning: %s %q is claimed by both %s; %q wins\n", kind, token, strings.Join(names, ", "), winner)
+		}
+		// The winner may itself be a built-in being redefined under its own
+		// name; that is an override, not a takeover, so it is not its own
+		// owner here.
+		var owners []string
+		for _, owner := range builtinOwners(token) {
+			if owner != winner {
+				owners = append(owners, owner)
+			}
+		}
+		if len(owners) != 0 {
+			fmt.Fprintf(customLanguageWarn, "warning: custom language %q takes over %s %q from %s\n", winner, kind, token, strings.Join(owners, ", "))
+		}
+		claims[token] = winner
+	}
+}
+
+// languagesUsingField names the built-in languages that declare token in the
+// given Language field, excluding the custom claimants already handled by the
+// caller. It is a scan of the table rather than the detection index because
+// ProcessConstants has not run yet when this fires. The field is selected by
+// name so one helper covers extensions, filenames and shebangs.
+func languagesUsingField(token string, field string) []string {
 	var found []string
 	for name, lang := range languageDatabase {
-		if name == excludeName {
-			continue
+		var tokens []string
+		switch field {
+		case "extensions":
+			tokens = lang.Extensions
+		case "filenames":
+			tokens = lang.FileNames
+		case "shebangs":
+			tokens = lang.SheBangs
 		}
-		if slices.Contains(lang.FileNames, fname) {
+		if slices.Contains(tokens, token) {
 			found = append(found, name)
 		}
 	}

@@ -1195,6 +1195,12 @@ naming the file and field, so a misspelt key never counts silently. Custom langu
 rules engine; files that match a custom language's `extensions`, `filenames`, `shebangs` or `heuristics` are detected
 the same way built-in languages are.
 
+An extension, filename or shebang a custom language declares is a *claim*: it belongs to that language alone. If a
+built-in language also declared `.java`, for example, the custom language takes the extension over and every matching
+file counts as the custom language — no contest, no dependence on the file's keywords, and a warning on stderr saying
+what was taken over. An explicit `--count-as` on the command line still outranks a claim. If two custom languages claim
+the same token, the alphabetically first wins and the conflict is warned about.
+
 ### Output Formats
 
 By default `scc` will output to the console. However, you can produce output in other formats if you require.
