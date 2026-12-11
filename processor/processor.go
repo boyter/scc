@@ -1070,6 +1070,18 @@ var ulocLanguageCount = map[string]map[string]struct{}{}
 
 // Process is the main entry point of the command line it sets everything up and starts running
 func Process() {
+	// Custom language definitions (--languages-file, issue #462) merge over
+	// the built-in table before anything reads it, so they show up in the
+	// --languages listing and in detection alike. One len check when the flag
+	// is absent keeps the default path untouched.
+	if len(LanguagesFile) != 0 && !customLanguagesLoaded {
+		customLanguagesLoaded = true
+		if err := LoadCustomLanguages(LanguagesFile); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+
 	if Languages {
 		PrintLanguages(os.Stdout)
 		return

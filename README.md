@@ -355,6 +355,7 @@ Flags:
   -i, --include-ext strings                 limit to file extensions [comma separated list: e.g. go,java,js]
       --include-symlinks                    if set will count symlink files
   -l, --languages                           print supported languages and extensions
+      --languages-file stringArray          load custom language definitions from this languages JSON file, repeatable; entries replace built-ins of the same name and add new languages
       --large-byte-count int                number of bytes a file can contain before being removed from output (default 1000000)
       --large-line-count int                number of lines a file can contain before being removed from output (default 40000)
       --list-counters                       print the languages that have a scanner of their own and exit
@@ -1161,6 +1162,38 @@ stderr and skipped.
 
 If you want to break a monorepo down by sub-project directory, run `scc` once per directory and combine the results yourself
 using the `csv`, `json`, or `sql` output formats.
+
+### Custom language definitions
+
+`scc` counts languages it knows about from its built-in table. If you work with a language `scc` does not ship, or a
+dialect whose comment or string rules differ from the built-in one, you can supply your own definitions with
+`--languages-file`:
+
+```bash
+scc --languages-file mylangs.json
+```
+
+The file is a JSON object keyed by language name, using the same schema as the built-in `languages.json` (see the
+[language definition file](https://github.com/boyter/scc/blob/master/languages.json) for all available fields). For
+example:
+
+```json
+{
+  "MyLang": {
+    "line_comment": ["//"],
+    "complexitychecks": ["if", "for", "while"],
+    "extensions": ["my"],
+    "keywords": ["func", "var", "return"],
+    "escape": "\\"
+  }
+}
+```
+
+A language name that matches a built-in replaces it; a new name is added. The flag is repeatable, later files win, and it
+works in a `.sccconfig` file or `SCC_CONFIG_PATH` like any other option. Unknown fields are rejected with an error
+naming the file and field, so a misspelt key never counts silently. Custom languages are counted with the generic
+rules engine; files that match a custom language's `extensions`, `filenames`, `shebangs` or `heuristics` are detected
+the same way built-in languages are.
 
 ### Output Formats
 
