@@ -218,6 +218,53 @@ func TestCountAsBeatsFilenameClaim(t *testing.T) {
 	}
 }
 
+// TestCountAsBeatsDotlessFilenameClaim is the end-to-end form: a dotless
+// file goes down the shebang path unless the filename table answers, so a
+// claimed dotless token plus --count-as must still count as the target.
+func TestCountAsBeatsDotlessFilenameClaim(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "buildfile"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bl := `{"BL": {"filenames": ["buildfile"], "line_comment": ["//"]}}`
+	if err := os.WriteFile(filepath.Join(dir, "bl.json"), []byte(bl), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runSCCDir(t, dir, noGlobalConfig,
+		"--no-cocomo", "--by-file", "--format", "csv",
+		"--languages-file", "bl.json", "--count-as", "buildfile:Makefile")
+	if err != nil {
+		t.Fatalf("scc failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Makefile,buildfile") {
+		t.Errorf("dotless claimed token not counted as Makefile, output:\n%s", out)
+	}
+}
+
+// TestCountAsPatternWarnsOnCustomLanguageEndToEnd: a pattern rule that mints
+// a category over a custom language's name must say so.
+func TestCountAsPatternWarnsOnCustomLanguageEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.my"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := `{"M": {"extensions": ["my"], "line_comment": ["//"]}}`
+	if err := os.WriteFile(filepath.Join(dir, "m.json"), []byte(m), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runSCCDir(t, dir, noGlobalConfig,
+		"--no-cocomo", "--format", "csv",
+		"--languages-file", "m.json", "--count-as-pattern", "*.my:M:Python")
+	if err != nil {
+		t.Fatalf("scc failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "replaces the custom language") {
+		t.Errorf("no warning about the pattern rule replacing M, output:\n%s", out)
+	}
+}
+
 func TestNoLanguagesFileFlagNoBehaviourChange(t *testing.T) {
 	// Without the flag, a .my file is unknown and must be counted exactly as
 	// before: this test locks the default path against accidental change.

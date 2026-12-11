@@ -453,8 +453,10 @@ func ConfigureLazy(lazy bool) {
 
 // loadCustomLanguagesOnce merges any --languages-file definitions into the
 // table exactly once per process, whether the run arrives through Process or
-// through ProcessConstants alone (the MCP server calls the latter per tool
-// call). With the flag absent this is a single length check.
+// through ProcessConstants alone. The MCP server does not reach this with
+// flag values (it starts before argument parsing, so LanguagesFile stays
+// nil), but library callers that set processor.LanguagesFile directly do.
+// With the flag absent this is a single length check.
 func loadCustomLanguagesOnce() {
 	if len(LanguagesFile) == 0 || customLanguagesLoaded {
 		return
@@ -605,10 +607,12 @@ func setupCountAs() {
 		if ok {
 			ExtensionToLanguage[strings.ToLower(t[0])] = []string{target}
 			// A languages-file claim on this exact token would otherwise win:
-			// the filename table is consulted before the extension table, so
-			// an explicit --count-as has to clear the claim's entry here.
+			// the filename table is consulted before the extension table, and
+			// a dotless file goes down the shebang path unless the filename
+			// table answers first. So an explicit --count-as writes the target
+			// into the filename table over the claim, not merely clears it.
 			if winner, claimed := customFilenameClaims[strings.ToLower(t[0])]; claimed && FilenameToLanguage[strings.ToLower(t[0])] == winner {
-				delete(FilenameToLanguage, strings.ToLower(t[0]))
+				FilenameToLanguage[strings.ToLower(t[0])] = target
 			}
 			printDebugF("set to count extension: %s as language %s", t[0], target)
 			continue
@@ -647,13 +651,28 @@ func resolveBaseLanguage(target string) (string, bool) {
 	}
 
 	// Fall back to extension match, note this is less reliable as some
-	// languages share extensions so we take the first registered language
+	// languages share extensions. The candidate slice is built in map order,
+	// so taking the first entry made --count-as on a shared extension flip
+	// between runs; the alphabetically first is order-independent.
 	langs, ok := ExtensionToLanguage[strings.ToLower(target)]
 	if ok && len(langs) != 0 {
-		return langs[0], true
+		return pickFirstLanguage(langs), true
 	}
 
 	return "", false
+}
+
+// pickFirstLanguage returns the alphabetically first of the candidates, so a
+// choice made from a map-ordered slice is the same however the map happened
+// to be laid out.
+func pickFirstLanguage(langs []string) string {
+	best := ""
+	for _, lang := range langs {
+		if best == "" || lang < best {
+			best = lang
+		}
+	}
+	return best
 }
 
 // parseCountAsPattern parses a single --count-as-pattern rule of the form
@@ -761,6 +780,9 @@ func setupCountRules() {
 		cloned.Extensions = nil
 		cloned.FileNames = nil
 		cloned.SheBangs = nil
+		if customLanguageNames[rule.Name] {
+			fmt.Fprintf(customLanguageWarn, "warning: --count-as-pattern rule %q replaces the custom language %q\n", rule.Pattern, rule.Name)
+		}
 		languageDatabase[rule.Name] = cloned
 
 		// Populate features now in non-lazy mode, otherwise LoadLanguageFeature

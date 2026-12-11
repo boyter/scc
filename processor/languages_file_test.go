@@ -369,6 +369,15 @@ func TestRedefineBuiltinIsNotATakeover(t *testing.T) {
 
 	previous, had := languageDatabase["Go"]
 	restoreEntry(t, "Go", had, previous)
+	// LoadCustomLanguages stands the Go scanner down; put it back or later
+	// tests silently exercise the generic loop instead of the counter.
+	savedDispatch, hadDispatch := counterDispatch["Go"]
+	clearOverrideFlag(t, "Go")
+	t.Cleanup(func() {
+		if hadDispatch {
+			counterDispatch["Go"] = savedDispatch
+		}
+	})
 
 	if err := LoadCustomLanguages([]string{path}); err != nil {
 		t.Fatal(err)
@@ -731,6 +740,264 @@ func TestPrintLanguagesHidesTakenOverTokens(t *testing.T) {
 	for _, line := range strings.Split(out, "\n") {
 		if strings.HasPrefix(line, "Go (") && strings.Contains(line, "go") {
 			t.Errorf("listing still shows taken-over token under Go: %q", line)
+		}
+	}
+}
+
+// --- Review findings round 2 ---
+
+// clearOverrideFlag drops a name from the override registry after the test.
+func clearOverrideFlag(t *testing.T, name string) {
+	t.Helper()
+	t.Cleanup(func() { delete(customOverriddenNames, name) })
+}
+
+func TestOverriddenCobolUsesCustomRules(t *testing.T) {
+	// COBOL has both a specialised counter and name-keyed special cases in
+	// the generic loop (fixed columns). Overriding it must stand both down,
+	// or the file counts under rules the user never wrote.
+	captureWarnings(t)
+	restoreClaims(t)
+	clearOverrideFlag(t, "COBOL")
+
+	savedDispatch, hadDispatch := counterDispatch["COBOL"]
+	savedFeatures, hadFeatures := LanguageFeatures["COBOL"]
+	savedLang, hadLang := languageDatabase["COBOL"]
+	savedLazy := isLazy
+	t.Cleanup(func() {
+		isLazy = savedLazy
+		delete(LanguageFeatures, "COBOL")
+		if hadFeatures {
+			LanguageFeatures["COBOL"] = savedFeatures
+		}
+		if hadDispatch {
+			counterDispatch["COBOL"] = savedDispatch
+		}
+		if hadLang {
+			languageDatabase["COBOL"] = savedLang
+		}
+		ProcessConstants()
+	})
+
+	override := `{"COBOL": {"extensions": ["cbl"], "line_comment": ["#"]}}`
+	path := writeTempLanguagesFile(t, "cobol.json", override)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	isLazy = true
+	delete(LanguageFeatures, "COBOL")
+	LoadLanguageFeature("COBOL")
+
+	job := FileJob{Language: "COBOL"}
+	job.SetContent("# one\n# two\nMOVE A\n")
+	CountStats(&job)
+
+	if job.Comment != 2 || job.Code != 1 {
+		t.Errorf("name-keyed COBOL rules ignored the override: Comment=%d Code=%d, want 2/1", job.Comment, job.Code)
+	}
+}
+
+func TestOverriddenRpgComplexityGuardStandsDown(t *testing.T) {
+	// ibmiComplexityToken suppresses COMP as an opcode for RPG; an overridden
+	// RPG must count it as an ordinary token.
+	captureWarnings(t)
+	restoreClaims(t)
+	clearOverrideFlag(t, "RPG")
+
+	savedDispatch, hadDispatch := counterDispatch["RPG"]
+	savedFeatures, hadFeatures := LanguageFeatures["RPG"]
+	savedLang, hadLang := languageDatabase["RPG"]
+	t.Cleanup(func() {
+		delete(LanguageFeatures, "RPG")
+		if hadFeatures {
+			LanguageFeatures["RPG"] = savedFeatures
+		}
+		if hadDispatch {
+			counterDispatch["RPG"] = savedDispatch
+		}
+		if hadLang {
+			languageDatabase["RPG"] = savedLang
+		}
+		ProcessConstants()
+	})
+
+	job := FileJob{Language: "RPG"}
+	job.SetContent("COMP X")
+	if ibmiComplexityToken(&job, 0, 4) {
+		t.Fatal("baseline: COMP should be suppressed for the built-in RPG")
+	}
+
+	override := `{"RPG": {"extensions": ["rpg"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "rpg.json", override)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !ibmiComplexityToken(&job, 0, 4) {
+		t.Error("overridden RPG still has the COMP opcode suppression applied")
+	}
+}
+
+func TestCountAsBeatsDotlessFilenameClaim(t *testing.T) {
+	// A dotless file goes down the shebang path unless the filename table
+	// answers first, so count-as must write the target into FilenameToLanguage
+	// for a claimed token, not merely delete the claim.
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "BL", false, Language{})
+
+	savedCountAs := CountAs
+	t.Cleanup(func() {
+		CountAs = savedCountAs
+		delete(languageDatabase, "BL")
+		ProcessConstants()
+	})
+
+	custom := `{"BL": {"filenames": ["buildfile"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "bl.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	CountAs = "buildfile:Makefile"
+	ProcessConstants()
+
+	langs, _ := DetectLanguage("buildfile")
+	if len(langs) != 1 || langs[0] != "Makefile" {
+		t.Errorf("DetectLanguage(buildfile) = %v, want [Makefile]", langs)
+	}
+}
+
+func TestNewlineInTokenRejected(t *testing.T) {
+	cases := []string{
+		`{"MyLang": {"extensions": ["my"], "complexitychecks": ["then\n"]}}`,
+		`{"MyLang": {"extensions": ["my"], "line_comment": ["a\nb"]}}`,
+		`{"MyLang": {"extensions": ["my"], "keywords": ["x\r"]}}`,
+		`{"MyLang": {"extensions": ["my"], "multi_line": [["a\n", "*/"]]}}`,
+	}
+
+	for i, json := range cases {
+		t.Run(fmt.Sprintf("case%d", i), func(t *testing.T) {
+			captureWarnings(t)
+			restoreClaims(t)
+			restoreEntry(t, "MyLang", false, Language{})
+
+			path := writeTempLanguagesFile(t, "nl.json", json)
+			err := loadThatMustNotPanic(t, []string{path})
+			if err == nil {
+				t.Fatal("expected rejection of a newline inside a token")
+			}
+			if _, ok := languageDatabase["MyLang"]; ok {
+				t.Error("rejected language must not be merged")
+			}
+		})
+	}
+}
+
+func TestLeadingDotExtensionStripped(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	// getExtension never returns a leading dot, so ".my" would never match;
+	// normalisation strips it rather than silently counting nothing.
+	custom := `{"MyLang": {"extensions": [".my"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "dot.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	if exts := languageDatabase["MyLang"].Extensions; len(exts) != 1 || exts[0] != "my" {
+		t.Errorf("Extensions = %v, want [my]", exts)
+	}
+}
+
+func TestCaseVariantTokensDeduped(t *testing.T) {
+	warnings := captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "MyLang", false, Language{})
+
+	custom := `{"MyLang": {"extensions": ["MY", "my"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "dup.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	if exts := languageDatabase["MyLang"].Extensions; len(exts) != 1 || exts[0] != "my" {
+		t.Errorf("Extensions = %v, want the single [my]", exts)
+	}
+	if strings.Contains(warnings(), "claimed by both") {
+		t.Errorf("a language's own case variants must not conflict: %q", warnings())
+	}
+}
+
+func TestCountAsPatternWarnsOnCustomName(t *testing.T) {
+	warnings := captureWarnings(t)
+	restoreClaims(t)
+	restoreEntry(t, "M", false, Language{})
+
+	savedRules := CountRules
+	t.Cleanup(func() {
+		CountRules = savedRules
+		delete(languageDatabase, "M")
+		ProcessConstants()
+	})
+
+	custom := `{"M": {"extensions": ["my"], "line_comment": ["//"]}}`
+	path := writeTempLanguagesFile(t, "m.json", custom)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	CountRules = []CountRule{{Pattern: "*.my", Name: "M", BaseLanguage: "Python"}}
+	ProcessConstants()
+
+	if !strings.Contains(warnings(), "M") {
+		t.Errorf("expected a warning that the pattern rule replaces custom language M, got %q", warnings())
+	}
+}
+
+func TestListCountersHidesOverridden(t *testing.T) {
+	captureWarnings(t)
+	restoreClaims(t)
+	clearOverrideFlag(t, "Go")
+
+	savedDispatch, hadDispatch := counterDispatch["Go"]
+	savedLang, hadLang := languageDatabase["Go"]
+	t.Cleanup(func() {
+		if hadDispatch {
+			counterDispatch["Go"] = savedDispatch
+		}
+		if hadLang {
+			languageDatabase["Go"] = savedLang
+		}
+		ProcessConstants()
+	})
+
+	override := `{"Go": {"extensions": ["go"], "line_comment": ["#"]}}`
+	path := writeTempLanguagesFile(t, "go.json", override)
+	if err := LoadCustomLanguages([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+
+	var sb strings.Builder
+	PrintCounters(&sb)
+	for _, line := range strings.Split(sb.String(), "\n") {
+		if strings.TrimSpace(line) == "Go" {
+			t.Error("--list-counters still lists Go whose counter has stood down")
+		}
+	}
+}
+
+func TestPickFirstLanguageIsDeterministic(t *testing.T) {
+	// resolveBaseLanguage's extension fallback used to take langs[0], whose
+	// order is map order, so --count-as on a shared extension flipped
+	// between runs. The pick must be order-independent.
+	a := pickFirstLanguage([]string{"Objective C", "C", "C Header"})
+	for range 50 {
+		if got := pickFirstLanguage([]string{"C Header", "Objective C", "C"}); got != a {
+			t.Fatalf("pickFirstLanguage is not order-independent: %q then %q", a, got)
 		}
 	}
 }

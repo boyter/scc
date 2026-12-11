@@ -50,6 +50,15 @@ var (
 	// customShebangClaims is the same per shebang token: the token is removed
 	// from every other language's shebang list.
 	customShebangClaims = map[string]string{}
+
+	// customOverriddenNames records the languages a custom file replaced.
+	// The handful of name-keyed special cases in the counting loop (COBOL,
+	// RPG and the IBM i languages) must stand down for them, or the file
+	// would count under rules the user never wrote.
+	customOverriddenNames = map[string]bool{}
+	// customLanguageNames records every language a custom file defined, so
+	// that later features can warn when something else replaces one.
+	customLanguageNames = map[string]bool{}
 )
 
 // LoadCustomLanguages reads and validates each file in paths, then merges the
@@ -85,6 +94,10 @@ func LoadCustomLanguages(paths []string) error {
 	// counts with the user's rules instead.
 	for name := range merged {
 		delete(counterDispatch, name)
+		customLanguageNames[name] = true
+		if _, builtin := languageDatabase[name]; builtin {
+			customOverriddenNames[name] = true
+		}
 	}
 
 	maps.Copy(languageDatabase, merged)
@@ -98,13 +111,39 @@ func LoadCustomLanguages(paths []string) error {
 // otherwise never match. Shebang tokens are matched case-sensitively and are
 // left alone.
 func normaliseCustomTokens(merged map[string]Language) {
-	for _, lang := range merged {
-		for i, ext := range lang.Extensions {
-			lang.Extensions[i] = strings.ToLower(ext)
+	for name, lang := range merged {
+		// Extensions are lowercased and stripped of any leading dot, which
+		// getExtension never returns, and deduped: ["MY", "my"] is one
+		// token, not a conflict with itself.
+		seen := map[string]bool{}
+		exts := lang.Extensions[:0]
+		for _, ext := range lang.Extensions {
+			ext = strings.TrimPrefix(strings.ToLower(ext), ".")
+			if ext == "" || seen[ext] {
+				continue
+			}
+			seen[ext] = true
+			exts = append(exts, ext)
 		}
-		for i, fname := range lang.FileNames {
-			lang.FileNames[i] = strings.ToLower(fname)
+		lang.Extensions = exts
+
+		// Filenames are lowercased and deduped but keep their leading dot:
+		// .bashrc and friends are real filenames.
+		seenFiles := map[string]bool{}
+		files := lang.FileNames[:0]
+		for _, fname := range lang.FileNames {
+			fname = strings.ToLower(fname)
+			if fname == "" || seenFiles[fname] {
+				continue
+			}
+			seenFiles[fname] = true
+			files = append(files, fname)
 		}
+		lang.FileNames = files
+
+		// The range variable is a copy; the normalised slices have to go back
+		// into the map or nothing downstream sees them.
+		merged[name] = lang
 	}
 }
 
@@ -169,12 +208,21 @@ func validateCustomLanguage(name string, path string, lang Language) error {
 			if tok == "" {
 				return fmt.Errorf("language %q in file %q has an empty %s token", name, path, tf.field)
 			}
+			// A newline inside a token steps over line boundaries in the
+			// counting loop and silently loses lines. Quote ends are the one
+			// exception: the built-in Zig ends a string on \n.
+			if strings.ContainsAny(tok, "\n\r") {
+				return fmt.Errorf("language %q in file %q has a %s token containing a newline", name, path, tf.field)
+			}
 		}
 	}
 
 	for i, pair := range lang.MultiLine {
 		if len(pair) != 2 || pair[0] == "" || pair[1] == "" {
 			return fmt.Errorf("language %q in file %q has an invalid multi_line entry %d: want a pair of non-empty strings", name, path, i)
+		}
+		if strings.ContainsAny(pair[0]+pair[1], "\n\r") {
+			return fmt.Errorf("language %q in file %q has a multi_line entry %d containing a newline", name, path, i)
 		}
 	}
 

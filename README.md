@@ -1201,6 +1201,13 @@ file counts as the custom language — no contest, no dependence on the file's k
 what was taken over. An explicit `--count-as` on the command line still outranks a claim. If two custom languages claim
 the same token, the alphabetically first wins and the conflict is warned about.
 
+Two consequences of claiming are worth knowing. Because a claimed token resolves to a single language, the `heuristics`
+and `keywords` fields have nothing to disambiguate between for a custom language — they are accepted for schema
+compatibility but do not affect detection; use `--count-as-pattern` if you want content-based categories. And a custom
+language that replaces a built-in name (for example redefining `Go`) is counted entirely by the generic rules engine:
+the hand-written scanner and any built-in special cases for that language stand down, so the counts follow your
+definition exactly.
+
 ### Output Formats
 
 By default `scc` will output to the console. However, you can produce output in other formats if you require.

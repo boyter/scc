@@ -16,6 +16,11 @@ func ibmiComplexityToken(job *FileJob, index, length int) bool {
 	if !rpg && !cl {
 		return true
 	}
+	// The suppressions below are keyed on the built-in language names; a
+	// language a custom file replaced counts every token the table gives it.
+	if customOverriddenNames[job.Language] {
+		return true
+	}
 	// COMP is a fixed-format opcode; free-form identifiers must not count.
 	if rpg && bytes.EqualFold(job.Content[index:index+length], []byte("COMP")) {
 		return false
