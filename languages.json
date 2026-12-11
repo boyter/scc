@@ -3304,6 +3304,48 @@
     ],
     "shebangs": ["gop"]
   },
+  "Goose": {
+    "complexitychecks": [
+      "for ",
+      "if ",
+      "if(",
+      "while ",
+      "while(",
+      "loop ",
+      "loop{",
+      "else ",
+      "else{",
+      "match ",
+      "match(",
+      "guard ",
+      "guard(",
+      "|| ",
+      "&& ",
+      "!= ",
+      "== ",
+      ".!= ",
+      ".== "
+    ],
+    "extensions": ["goose"],
+    "line_comment": ["//"],
+    "multi_line": [["/*", "*/"]],
+    "nestedmultiline": true,
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "\"\"\"",
+        "ignoreEscape": true,
+        "start": "\"\"\""
+      },
+      {
+        "end": "'",
+        "start": "'"
+      }
+    ]
+  },
   "Go Template": {
     "complexitychecks": [
       "{{if ",

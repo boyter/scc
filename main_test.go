@@ -959,6 +959,7 @@ func TestSpecificLanguages(t *testing.T) {
 		"Go",
 		"Go+",
 		"Godot Scene",
+		"Goose",
 		"GraphQL",
 		"Gremlin",
 		"Gwion",
