@@ -1313,6 +1313,18 @@ func normalizeGeneratedDir(raw string) string {
 	return d
 }
 
+// normalizeGeneratedDirs normalizes a slice of directory specifications and
+// drops empty or degenerate entries.
+func normalizeGeneratedDirs(dirs []string) []string {
+	fixed := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		if normalized := normalizeGeneratedDir(dir); normalized != "" {
+			fixed = append(fixed, normalized)
+		}
+	}
+	return fixed
+}
+
 // dirMatchesSuffix reports whether dir ends with suffix on a path segment boundary.
 func dirMatchesSuffix(dir, suffix string) bool {
 	if len(dir) < len(suffix) || !strings.HasSuffix(dir, suffix) {
@@ -1323,6 +1335,7 @@ func dirMatchesSuffix(dir, suffix string) bool {
 
 // isGeneratedDir reports whether location resides within any directory matching
 // an entry in dirs (matching whole directory-segment suffixes).
+// Entries in dirs are expected to be pre-normalized (via normalizeGeneratedDirs).
 func isGeneratedDir(location string, dirs []string) bool {
 	if len(dirs) == 0 || location == "" {
 		return false
@@ -1333,8 +1346,7 @@ func isGeneratedDir(location string, dirs []string) bool {
 		return false
 	}
 
-	for _, raw := range dirs {
-		d := normalizeGeneratedDir(raw)
+	for _, d := range dirs {
 		if d == "" {
 			continue
 		}

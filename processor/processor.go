@@ -545,13 +545,7 @@ func ProcessConstants() {
 	PathDenyList = fixedPath
 
 	if len(GeneratedDirs) != 0 {
-		fixedGenDirs := make([]string, 0, len(GeneratedDirs))
-		for _, dir := range GeneratedDirs {
-			if normalized := normalizeGeneratedDir(dir); normalized != "" {
-				fixedGenDirs = append(fixedGenDirs, normalized)
-			}
-		}
-		GeneratedDirs = fixedGenDirs
+		GeneratedDirs = normalizeGeneratedDirs(GeneratedDirs)
 	}
 }
 

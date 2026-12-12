@@ -2165,6 +2165,29 @@ package some
 	}
 }
 
+func TestNormalizeGeneratedDir(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{raw: "generated", want: "generated"},
+		{raw: "generated/", want: "generated"},
+		{raw: "./generated/", want: "generated"},
+		{raw: " test/generated/ ", want: "test/generated"},
+		{raw: "a//b/", want: "a/b"},
+		{raw: "", want: ""},
+		{raw: ".", want: ""},
+		{raw: "/", want: ""},
+		{raw: "..", want: ""},
+	}
+
+	for _, tc := range cases {
+		if got := normalizeGeneratedDir(tc.raw); got != tc.want {
+			t.Errorf("normalizeGeneratedDir(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestIsGeneratedDir(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -2181,15 +2204,13 @@ func TestIsGeneratedDir(t *testing.T) {
 		{name: "multi-segment nested match", location: "x/test/generated/a.cpp", dirs: []string{"test/generated"}, want: true},
 		{name: "multi-segment different parent", location: "other/generated/a.cpp", dirs: []string{"test/generated"}, want: false},
 		{name: "multi-segment partial parent", location: "mytest/generated/a.cpp", dirs: []string{"test/generated"}, want: false},
-		{name: "trailing slash in spec", location: "test/generated/a.cpp", dirs: []string{"generated/"}, want: true},
-		{name: "dot slash in spec", location: "test/generated/a.cpp", dirs: []string{"./generated/"}, want: true},
 		{name: "multiple dirs", location: "vendor/pkg/a.go", dirs: []string{"generated", "vendor"}, want: true},
 		{name: "partial dir prefix mismatch", location: "mygenerated/a.cpp", dirs: []string{"generated"}, want: false},
 		{name: "partial dir suffix mismatch", location: "generated_code/a.cpp", dirs: []string{"generated"}, want: false},
 		{name: "filename match only", location: "src/generated.cpp", dirs: []string{"generated"}, want: false},
 		{name: "extensionless root filename", location: "generated", dirs: []string{"generated"}, want: false},
 		{name: "extensionless nested filename", location: "src/generated", dirs: []string{"generated"}, want: false},
-		{name: "degenerate specs ignored", location: "src/main.cpp", dirs: []string{"", ".", "/", ".."}, want: false},
+		{name: "empty entry ignored", location: "src/main.cpp", dirs: []string{""}, want: false},
 		{name: "empty location", location: "", dirs: []string{"generated"}, want: false},
 		{name: "root-level absolute dir match", location: "/generated/a.cpp", dirs: []string{"generated"}, want: true},
 		{name: "root-level absolute dir mismatch", location: "/generated/a.cpp", dirs: []string{"other"}, want: false},
