@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/csv"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1218,4 +1219,134 @@ func TestReadmeReportSkipSections(t *testing.T) {
 			t.Errorf("the --report-skip row in README.md lists %q, which the flag does not accept", listed[1])
 		}
 	}
+}
+
+func assertCSVByFileLanguages(t *testing.T, out string, want map[string]string, absent []string) {
+	t.Helper()
+	records, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse csv output: %v\n%s", err, out)
+	}
+	if len(records) == 0 {
+		t.Fatalf("empty csv output")
+	}
+
+	got := make(map[string]string, len(records)-1)
+	for _, rec := range records[1:] {
+		if len(rec) < 3 {
+			t.Fatalf("unexpected csv row %q in:\n%s", rec, out)
+		}
+		got[rec[2]] = rec[0]
+	}
+
+	for file, wantLang := range want {
+		gotLang, ok := got[file]
+		if !ok {
+			t.Errorf("expected file %q in csv output, missing from:\n%s", file, out)
+			continue
+		}
+		if gotLang != wantLang {
+			t.Errorf("file %q language = %q, want %q", file, gotLang, wantLang)
+		}
+	}
+
+	for _, file := range absent {
+		if gotLang, ok := got[file]; ok {
+			t.Errorf("expected file %q to be absent from csv output, got %q in:\n%s", file, gotLang, out)
+		}
+	}
+}
+
+func TestGeneratedDirs(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	files := map[string]string{
+		"test/generated/bidi.cpp":  "int bidi = 1;\n",
+		"other/generated/keep.cpp": "int keep = 1;\n",
+		"vendor/lib.cpp":           "int lib = 1;\n",
+		"src/main.cpp":             "int main() { return 0; }\n",
+		"src/generated.cpp":        "int normal = 1;\n",
+		"src/marked.cpp":           "// Code generated. DO NOT EDIT.\nint marked = 1;\n",
+	}
+	for rel, body := range files {
+		full := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("classifies generated dir and ignores filename", func(t *testing.T) {
+		out, err := runSCC("--no-config", "-f", "csv", "--by-file", "--generated-dirs", "generated", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"keep.cpp":      "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
+	})
+
+	t.Run("no-gen excludes generated dirs", func(t *testing.T) {
+		out, err := runSCC("--no-config", "-f", "csv", "--by-file", "--no-gen", "--generated-dirs", "generated", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, []string{"bidi.cpp", "keep.cpp", "marked.cpp"})
+	})
+
+	t.Run("trailing slash matches identically", func(t *testing.T) {
+		out, err := runSCC("--no-config", "-f", "csv", "--by-file", "--generated-dirs", "generated/", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"keep.cpp":      "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
+	})
+
+	t.Run("multi-segment dir matches exact subpath", func(t *testing.T) {
+		out, err := runSCC("--no-config", "-f", "csv", "--by-file", "--generated-dirs", "test/generated", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"keep.cpp":      "C++",
+			"lib.cpp":       "C++",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
+	})
+
+	t.Run("comma-separated dirs match both", func(t *testing.T) {
+		out, err := runSCC("--no-config", "-f", "csv", "--by-file", "--generated-dirs", "vendor,generated", dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCSVByFileLanguages(t, out, map[string]string{
+			"bidi.cpp":      "C++ (gen)",
+			"keep.cpp":      "C++ (gen)",
+			"lib.cpp":       "C++ (gen)",
+			"marked.cpp":    "C++ (gen)",
+			"main.cpp":      "C++",
+			"generated.cpp": "C++",
+		}, nil)
+	})
 }

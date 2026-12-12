@@ -68,6 +68,9 @@ var Generated = false
 // GeneratedMarkers defines head markers for generated file detection
 var GeneratedMarkers []string
 
+// GeneratedDirs defines directory names for generated file detection
+var GeneratedDirs []string
+
 // IgnoreGenerated ignore printing counts for generated files
 var IgnoreGenerated = false
 
@@ -540,6 +543,10 @@ func ProcessConstants() {
 		fixedPath = append(fixedPath, strings.TrimRight(path, "/"))
 	}
 	PathDenyList = fixedPath
+
+	if len(GeneratedDirs) != 0 {
+		GeneratedDirs = normalizeGeneratedDirs(GeneratedDirs)
+	}
 }
 
 // Configure and setup any count-as params the use has supplied
@@ -980,6 +987,10 @@ func processFlags() {
 		Generated = true
 	}
 
+	if len(GeneratedDirs) > 0 {
+		Generated = true
+	}
+
 	if Dryness {
 		UlocMode = true
 	}
@@ -1024,6 +1035,7 @@ func processFlags() {
 	printDebugF("Cocomo: %t", !Cocomo)
 	printDebugF("Locomo: %t", Locomo)
 	printDebugF("Minified/Generated Detection: %t/%t", Minified, Generated)
+	printDebugF("Generated Dirs: %v", GeneratedDirs)
 	printDebugF("Ignore Minified/Generated: %t/%t", IgnoreMinified, IgnoreGenerated)
 	printDebugF("IncludeSymLinks: %t", IncludeSymLinks)
 	printDebugF("Uloc: %t", UlocMode)

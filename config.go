@@ -409,6 +409,7 @@ func registerFlags(flags *pflag.FlagSet, b *flagBindings) {
 		}
 		return nil
 	}))
+	flags.StringSliceVar(sliceVar(&processor.GeneratedDirs), "generated-dirs", []string{}, "directories whose files are considered generated (implies --gen)")
 	// Registered with an empty default; the real default is merged back post-parse.
 	flags.StringSliceVar(sliceVar(&processor.GeneratedMarkers), "generated-markers", []string{}, "string markers in head of generated files")
 	flags.BoolFunc("no-min-gen", "ignore minified or generated files in output (implies --min-gen)", boolFunc(func(s string) error {
