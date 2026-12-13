@@ -2165,6 +2165,132 @@ package some
 	}
 }
 
+func TestNormalizeGeneratedDir(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{raw: "generated", want: "generated"},
+		{raw: "generated/", want: "generated"},
+		{raw: "./generated/", want: "generated"},
+		{raw: " test/generated/ ", want: "test/generated"},
+		{raw: "a//b/", want: "a/b"},
+		{raw: "", want: ""},
+		{raw: ".", want: ""},
+		{raw: "/", want: ""},
+		{raw: "..", want: ""},
+	}
+
+	for _, tc := range cases {
+		if got := normalizeGeneratedDir(tc.raw); got != tc.want {
+			t.Errorf("normalizeGeneratedDir(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestIsGeneratedDir(t *testing.T) {
+	cases := []struct {
+		name     string
+		location string
+		dirs     []string
+		want     bool
+	}{
+		{name: "direct dir", location: "generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "nested dir", location: "test/generated/bidi_character_test_000.cpp", dirs: []string{"generated"}, want: true},
+		{name: "deep child", location: "test/generated/sub/deep/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "absolute path", location: "/repo/test/generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "relative dot slash", location: "./generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "multi-segment match", location: "test/generated/a.cpp", dirs: []string{"test/generated"}, want: true},
+		{name: "multi-segment nested match", location: "x/test/generated/a.cpp", dirs: []string{"test/generated"}, want: true},
+		{name: "multi-segment different parent", location: "other/generated/a.cpp", dirs: []string{"test/generated"}, want: false},
+		{name: "multi-segment partial parent", location: "mytest/generated/a.cpp", dirs: []string{"test/generated"}, want: false},
+		{name: "multiple dirs", location: "vendor/pkg/a.go", dirs: []string{"generated", "vendor"}, want: true},
+		{name: "partial dir prefix mismatch", location: "mygenerated/a.cpp", dirs: []string{"generated"}, want: false},
+		{name: "partial dir suffix mismatch", location: "generated_code/a.cpp", dirs: []string{"generated"}, want: false},
+		{name: "filename match only", location: "src/generated.cpp", dirs: []string{"generated"}, want: false},
+		{name: "extensionless root filename", location: "generated", dirs: []string{"generated"}, want: false},
+		{name: "extensionless nested filename", location: "src/generated", dirs: []string{"generated"}, want: false},
+		{name: "empty entry ignored", location: "src/main.cpp", dirs: []string{""}, want: false},
+		{name: "empty location", location: "", dirs: []string{"generated"}, want: false},
+		{name: "root-level absolute dir match", location: "/generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "root-level absolute dir mismatch", location: "/generated/a.cpp", dirs: []string{"other"}, want: false},
+		{name: "top-level ancestor under absolute path", location: "/repo/test/generated/a.cpp", dirs: []string{"repo"}, want: true},
+		{name: "windows-style drive path match", location: "C:/generated/a.cpp", dirs: []string{"generated"}, want: true},
+		{name: "windows-style drive path mismatch", location: "C:/src/a.cpp", dirs: []string{"generated"}, want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isGeneratedDir(tc.location, tc.dirs); got != tc.want {
+				t.Errorf("isGeneratedDir(%q, %v) = %v, want %v", tc.location, tc.dirs, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGeneratedByDir(t *testing.T) {
+	ProcessConstants()
+	prevGenerated := Generated
+	prevDirs := append([]string(nil), GeneratedDirs...)
+	prevMarkers := append([]string(nil), GeneratedMarkers...)
+	prevMinified := Minified
+	t.Cleanup(func() {
+		Generated = prevGenerated
+		GeneratedDirs = prevDirs
+		GeneratedMarkers = prevMarkers
+		Minified = prevMinified
+	})
+
+	Generated = true
+	GeneratedDirs = []string{"generated"}
+	GeneratedMarkers = []string{"do not edit"}
+	Minified = true
+
+	t.Run("inside generated dir without marker", func(t *testing.T) {
+		job := FileJob{Language: "C++", Location: "test/generated/bidi.cpp", Filename: "bidi.cpp"}
+		job.SetContent("int x = 1;\n")
+		CountStats(&job)
+		if !job.Generated || job.Language != "C++ (gen)" {
+			t.Errorf("got Generated=%v Language=%q, want true / %q", job.Generated, job.Language, "C++ (gen)")
+		}
+	})
+
+	t.Run("inside generated dir with marker avoids double suffix", func(t *testing.T) {
+		job := FileJob{Language: "C++", Location: "test/generated/bidi.cpp", Filename: "bidi.cpp"}
+		job.SetContent("// DO NOT EDIT\nint x = 1;\n")
+		CountStats(&job)
+		if !job.Generated || job.Language != "C++ (gen)" {
+			t.Errorf("got Generated=%v Language=%q, want true / %q", job.Generated, job.Language, "C++ (gen)")
+		}
+	})
+
+	t.Run("inside generated dir with long line skips minified suffix", func(t *testing.T) {
+		job := FileJob{Language: "JavaScript", Location: "generated/bundle.js", Filename: "bundle.js"}
+		job.SetContent("var x='" + strings.Repeat("a", 300) + "';")
+		CountStats(&job)
+		if !job.Generated || job.Minified || job.Language != "JavaScript (gen)" {
+			t.Errorf("got Generated=%v Minified=%v Language=%q, want true / false / %q", job.Generated, job.Minified, job.Language, "JavaScript (gen)")
+		}
+	})
+
+	t.Run("zero-byte file inside generated dir", func(t *testing.T) {
+		job := FileJob{Language: "C++", Location: "generated/empty.cpp", Filename: "empty.cpp"}
+		CountStats(&job)
+		if !job.Generated || job.Language != "C++ (gen)" {
+			t.Errorf("got Generated=%v Language=%q, want true / %q", job.Generated, job.Language, "C++ (gen)")
+		}
+	})
+
+	t.Run("outside generated dir without marker", func(t *testing.T) {
+		job := FileJob{Language: "C++", Location: "src/main.cpp", Filename: "main.cpp"}
+		job.SetContent("int x = 1;\n")
+		CountStats(&job)
+		if job.Generated || job.Language != "C++" {
+			t.Errorf("got Generated=%v Language=%q, want false / %q", job.Generated, job.Language, "C++")
+		}
+	})
+}
+
 func TestCountStatsIssue182(t *testing.T) {
 	ProcessConstants()
 	fileJob := FileJob{

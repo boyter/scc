@@ -66,6 +66,7 @@ func collectIgnoredHistoryFlags() []string {
 	add(MinifiedGenerated, "--min-gen")
 	add(Minified, "--min")
 	add(Generated, "--gen")
+	add(len(GeneratedDirs) > 0, "--generated-dirs")
 	add(IgnoreMinifiedGenerate, "--no-min-gen")
 	add(IgnoreMinified, "--no-min")
 	add(IgnoreGenerated, "--no-gen")
