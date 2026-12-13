@@ -455,6 +455,7 @@ func TestMyLangFixtureDecodes(t *testing.T) {
 		t.Fatalf("fixture does not decode: %v", err)
 	}
 }
+
 // --- Perf tripwires (PLAN-462 Phase 1) ---
 
 // bigLanguagesJSON builds a file of n languages shaped like the real
