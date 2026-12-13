@@ -1018,6 +1018,7 @@ func TestSpecificLanguages(t *testing.T) {
 		"Redscript",
 		"Rich Text Format",
 		"RON",
+		"Roc",
 		"Ruby",
 		"Rust",
 		"Scala",

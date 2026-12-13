@@ -7178,6 +7178,40 @@
     "multi_line": [],
     "quotes": []
   },
+  "Roc": {
+    "complexitychecks": [
+      "for ",
+      "if ",
+      "if(",
+      "while ",
+      "while(",
+      "else ",
+      "else{",
+      "when ",
+      "|| ",
+      "&& ",
+      "!= ",
+      "== "
+    ],
+    "extensions": ["roc"],
+    "line_comment": ["#"],
+    "multi_line": [],
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "\"\"\"",
+        "ignoreEscape": true,
+        "start": "\"\"\""
+      },
+      {
+        "end": "'",
+        "start": "'"
+      }
+    ]
+  },
   "Ruby": {
     "complexitychecks": [
       "for ",
