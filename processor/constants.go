@@ -17299,17 +17299,16 @@ var languageDatabase = map[string]Language{
 	},
 	"Up": {
 		LineComment: []string{
-			"//",
+			"#",
 		},
 		ComplexityChecks: []string{
 			"for ",
 			"if ",
-			"switch ",
+			"match ",
 			"while ",
 			"else ",
 			"try ",
-			"func ",
-			"up ",
+			"catch ",
 			"|| ",
 			"&& ",
 			"!= ",
@@ -17319,7 +17318,12 @@ var languageDatabase = map[string]Language{
 			"up",
 		},
 		ExtensionFile: false,
-		MultiLine:     [][]string{},
+		MultiLine: [][]string{
+			{
+				"/*",
+				"*/",
+			},
+		},
 		Quotes: []Quote{
 			{
 				Start:        "\"",
@@ -17329,9 +17333,23 @@ var languageDatabase = map[string]Language{
 				Delimited:    false,
 			},
 			{
+				Start:        "\"\"\"",
+				End:          "\"\"\"",
+				IgnoreEscape: false,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
 				Start:        "`",
 				End:          "`",
 				IgnoreEscape: false,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
+				Start:        "```",
+				End:          "```",
+				IgnoreEscape: true,
 				DocString:    false,
 				Delimited:    false,
 			},
