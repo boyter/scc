@@ -1080,7 +1080,15 @@ func counterLanguages() []string {
 // what --list-counters asks for. Derived from the one registry, so it cannot
 // fall out of step with what the dispatch actually resolves.
 func PrintCounters(w io.Writer) {
-	languages := counterLanguages()
+	// A language a custom file replaced has had its scanner stood down, so
+	// listing it would promise counting the listing does not do.
+	var languages []string
+	for _, language := range counterLanguages() {
+		if customOverriddenNames[language] {
+			continue
+		}
+		languages = append(languages, language)
+	}
 
 	fmt.Fprintf(w, "%d of %d languages have a scanner written for them, used by default and turned off with --no-per-language-counters:\n\n", len(languages), len(languageDatabase))
 	for _, language := range languages {

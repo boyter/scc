@@ -1884,9 +1884,13 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 	needIndent := true
 
 	content := fileJob.Content
-	rpg := fileJob.Language == "RPG" || fileJob.Language == "RPGLE" || fileJob.Language == "SQLRPGLE"
-	cobol := fileJob.Language == "COBOL"
-	fixedColumns := cobol || fileJob.Language == "IBM i DDS" || (rpg && (fileJob.Language == "RPG" || !rpgFullyFree(content[bomSkip:])))
+	// A language a custom file replaced counts under the user's rules only:
+	// the fixed-column handling below is keyed on the built-in language
+	// names, so it stands down for overrides.
+	overridden := customOverriddenNames[fileJob.Language]
+	rpg := !overridden && (fileJob.Language == "RPG" || fileJob.Language == "RPGLE" || fileJob.Language == "SQLRPGLE")
+	cobol := !overridden && fileJob.Language == "COBOL"
+	fixedColumns := cobol || (!overridden && fileJob.Language == "IBM i DDS") || (rpg && (fileJob.Language == "RPG" || !rpgFullyFree(content[bomSkip:])))
 	sequenceColumns := 5
 	if cobol {
 		sequenceColumns = 6

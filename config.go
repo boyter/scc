@@ -441,6 +441,7 @@ func registerFlags(flags *pflag.FlagSet, b *flagBindings) {
 	flags.Int64Var(int64Var(&processor.LargeLineCount), "large-line-count", 40000, "number of lines a file can contain before being removed from output")
 	flags.Int64Var(int64Var(&processor.LargeByteCount), "large-byte-count", 1000000, "number of bytes a file can contain before being removed from output")
 	flags.StringVar(strVar(&processor.CountAs), "count-as", "", "count extension as language [e.g. jsp:htm,chead:\"C Header\" maps extension jsp to html and chead to C Header]")
+	flags.StringArrayVar(sliceVar(&processor.LanguagesFile), "languages-file", nil, "load custom language definitions from this languages JSON file, repeatable; entries replace built-ins of the same name and add new languages")
 	flags.StringArrayVar(sliceVar(&processor.CountAsPattern), "count-as-pattern", nil, "count files matching a path pattern as a new named category backed by a base language "+
 		"[repeatable; pattern is glob by default, prefix with re: for regex; "+
 		"e.g. *_spec.rb:\"Ruby Spec\":Ruby or re:\\.test\\.js$:\"JavaScript Tests\":JavaScript]")

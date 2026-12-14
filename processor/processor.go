@@ -451,9 +451,28 @@ func ConfigureLazy(lazy bool) {
 	isLazy = lazy
 }
 
+// loadCustomLanguagesOnce merges any --languages-file definitions into the
+// table exactly once per process, whether the run arrives through Process or
+// through ProcessConstants alone. The MCP server does not reach this with
+// flag values (it starts before argument parsing, so LanguagesFile stays
+// nil), but library callers that set processor.LanguagesFile directly do.
+// With the flag absent this is a single length check.
+func loadCustomLanguagesOnce() {
+	if len(LanguagesFile) == 0 || customLanguagesLoaded {
+		return
+	}
+	customLanguagesLoaded = true
+	if err := LoadCustomLanguages(LanguagesFile); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
 // ProcessConstants is responsible for setting up the language features based on the JSON file that is stored in constants
 // Needs to be called at least once in order for anything to actually happen
 func ProcessConstants() {
+	loadCustomLanguagesOnce()
+
 	startTime := makeTimestampNano()
 
 	// Reset the reverse-lookup maps so ProcessConstants is idempotent. The
@@ -468,15 +487,35 @@ func ProcessConstants() {
 
 	for name, value := range languageDatabase {
 		for _, ext := range value.Extensions {
+			// A custom language's claim owns the token alone; built-ins that
+			// also declared it drop out so detection has a single candidate.
+			if winner, claimed := customExtensionClaims[ext]; claimed && winner != name {
+				continue
+			}
 			ExtensionToLanguage[ext] = append(ExtensionToLanguage[ext], name)
 		}
 
 		for _, fname := range value.FileNames {
+			if winner, claimed := customFilenameClaims[fname]; claimed && winner != name {
+				continue
+			}
 			FilenameToLanguage[fname] = name
 		}
 
 		if len(value.SheBangs) != 0 {
-			ShebangLookup[name] = value.SheBangs
+			shebangs := value.SheBangs
+			if len(customShebangClaims) != 0 {
+				shebangs = make([]string, 0, len(value.SheBangs))
+				for _, s := range value.SheBangs {
+					if winner, claimed := customShebangClaims[s]; claimed && winner != name {
+						continue
+					}
+					shebangs = append(shebangs, s)
+				}
+			}
+			if len(shebangs) != 0 {
+				ShebangLookup[name] = shebangs
+			}
 		}
 	}
 
@@ -567,6 +606,14 @@ func setupCountAs() {
 		target, ok := resolveBaseLanguage(t[1])
 		if ok {
 			ExtensionToLanguage[strings.ToLower(t[0])] = []string{target}
+			// A languages-file claim on this exact token would otherwise win:
+			// the filename table is consulted before the extension table, and
+			// a dotless file goes down the shebang path unless the filename
+			// table answers first. So an explicit --count-as writes the target
+			// into the filename table over the claim, not merely clears it.
+			if winner, claimed := customFilenameClaims[strings.ToLower(t[0])]; claimed && FilenameToLanguage[strings.ToLower(t[0])] == winner {
+				FilenameToLanguage[strings.ToLower(t[0])] = target
+			}
 			printDebugF("set to count extension: %s as language %s", t[0], target)
 			continue
 		}
@@ -583,21 +630,49 @@ func setupCountAs() {
 // unique) and falls back to matching a known extension. Returns the canonical
 // language name and whether it was resolved.
 func resolveBaseLanguage(target string) (string, bool) {
-	// Match by language name which is the most reliable as the name is unique
+	// An exact name match wins outright; only then is the comparison folded.
+	if _, ok := languageDatabase[target]; ok {
+		return target, true
+	}
+
+	// Folded matches are settled alphabetically so the answer never depends
+	// on map order: a custom file defining "java" alongside the built-in
+	// "Java" would otherwise make resolveBaseLanguage("JAVA") flip between
+	// runs. Matching by language name is the most reliable as the name is
+	// unique.
+	var folded string
 	for name := range languageDatabase {
-		if strings.EqualFold(name, target) {
-			return name, true
+		if strings.EqualFold(name, target) && (folded == "" || name < folded) {
+			folded = name
 		}
+	}
+	if folded != "" {
+		return folded, true
 	}
 
 	// Fall back to extension match, note this is less reliable as some
-	// languages share extensions so we take the first registered language
+	// languages share extensions. The candidate slice is built in map order,
+	// so taking the first entry made --count-as on a shared extension flip
+	// between runs; the alphabetically first is order-independent.
 	langs, ok := ExtensionToLanguage[strings.ToLower(target)]
 	if ok && len(langs) != 0 {
-		return langs[0], true
+		return pickFirstLanguage(langs), true
 	}
 
 	return "", false
+}
+
+// pickFirstLanguage returns the alphabetically first of the candidates, so a
+// choice made from a map-ordered slice is the same however the map happened
+// to be laid out.
+func pickFirstLanguage(langs []string) string {
+	best := ""
+	for _, lang := range langs {
+		if best == "" || lang < best {
+			best = lang
+		}
+	}
+	return best
 }
 
 // parseCountAsPattern parses a single --count-as-pattern rule of the form
@@ -705,6 +780,9 @@ func setupCountRules() {
 		cloned.Extensions = nil
 		cloned.FileNames = nil
 		cloned.SheBangs = nil
+		if customLanguageNames[rule.Name] {
+			fmt.Fprintf(customLanguageWarn, "warning: --count-as-pattern rule %q replaces the custom language %q\n", rule.Pattern, rule.Name)
+		}
 		languageDatabase[rule.Name] = cloned
 
 		// Populate features now in non-lazy mode, otherwise LoadLanguageFeature
@@ -1059,7 +1137,22 @@ func PrintLanguages(dst io.Writer) {
 	})
 
 	for _, name := range names {
-		_, _ = fmt.Fprintf(dst, "%s (%s)\n", name, strings.Join(append(languageDatabase[name].Extensions, languageDatabase[name].FileNames...), ","))
+		// A token a custom language has claimed no longer belongs to this
+		// language, and the listing must not offer it twice.
+		var tokens []string
+		for _, ext := range languageDatabase[name].Extensions {
+			if winner, claimed := customExtensionClaims[ext]; claimed && winner != name {
+				continue
+			}
+			tokens = append(tokens, ext)
+		}
+		for _, fname := range languageDatabase[name].FileNames {
+			if winner, claimed := customFilenameClaims[fname]; claimed && winner != name {
+				continue
+			}
+			tokens = append(tokens, fname)
+		}
+		_, _ = fmt.Fprintf(dst, "%s (%s)\n", name, strings.Join(tokens, ","))
 	}
 }
 
@@ -1070,6 +1163,13 @@ var ulocLanguageCount = map[string]map[string]struct{}{}
 
 // Process is the main entry point of the command line it sets everything up and starts running
 func Process() {
+	// Custom language definitions (--languages-file, issue #462) merge over
+	// the built-in table before anything reads it, so they show up in the
+	// --languages listing and in detection alike. One len check when the flag
+	// is absent keeps the default path untouched. ProcessConstants carries the
+	// same hook for callers that never reach Process, such as the MCP server.
+	loadCustomLanguagesOnce()
+
 	if Languages {
 		PrintLanguages(os.Stdout)
 		return
