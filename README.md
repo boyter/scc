@@ -853,6 +853,14 @@ LOCOMO is a rough estimator with known limitations:
 | `--locomo-cycles` | (calculated) | Override estimated LLM iteration cycles |
 | `--locomo-config` | 10,20,5,1.5,2 | Power-user config: tokensPerLine, inputPerLine, complexityWeight, iterations, iterationWeight |
 
+#### Adoption and citations
+
+LOCOMO has started appearing outside `scc`:
+
+- [slopcount](https://pypi.org/project/slopcount/) ([source](https://github.com/echernyshev/slopcount)) - a Python tool that detects AI-generated "slop" in a codebase and estimates the cost of comprehending it. It uses `scc` as its counting engine, consumes scc's LOCOMO output for the regenerate-with-an-LLM cost, and adds a third cost of its own, SLOCOMO, for the comprehend cost alongside COCOMO and LOCOMO.
+- [codelens](https://github.com/DropFan/codelens) - an open-source Rust code analysis tool that implements LOCOMO alongside COCOMO I/II and Putnam as one of its pluggable estimation models, following this document's formulas and presets.
+- Kirsten, Rodrigues, Corrêa and Hickmann (2026), "Abordagem de custo na valoração de software desenvolvido com IA generativa: os limites do COCOMO II no caso Rota dos Encontros", REMUNOM - a study of COCOMO II's limits for AI-generated software that cites LOCOMO. [DOI](https://doi.org/10.66104/vhfnfq24) / [ResearchGate](https://www.researchgate.net/publication/419065920_ABORDAGEM_DE_CUSTO_NA_VALORACAO_DE_SOFTWARE_DESENVOLVIDO_COM_IA_GENERATIVA_OS_LIMITES_DO_COCOMO_II_NO_CASO_ROTA_DOS_ENCONTROS).
+
 ### Git Insight Reports
 
 In addition to counting the working tree, `scc` can run five git-aware reports over recent commit history. Each is selected by a flag and rendered as `tabular` (default), `csv`, or `json` via `--format`. All are derived from one in-process walk of the repository - there is no `exec("git")`, so the `git` binary does not need to be on `PATH`.
