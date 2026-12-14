@@ -1,24 +1,51 @@
-// func => function definition keyword (reserved word)
-// function_a => function name (user-defined)
-// int1 => parameter name (user-defined)
-// [variable_name]: int => parameter data type (int is a reserved word)
-// [function] -> string => return data type (string is a reserved word)
-// nilStr => variable name (user-defined)
-// "nil" => variable value (user-defined)
+# func => function definition keyword (reserved word)
+# function_a => function name (user-defined)
+# int1 => parameter name (user-defined)
+# [variable_name]: int => parameter data type (int is a reserved word)
+# [function] -> string => return data type (string is a reserved word)
+# nilStr => variable name (user-defined)
+# "nil" => variable value (user-defined)
+
+/* Block comments
+   span multiple lines and end at the closing marker. */
 func function_a(int1: int) -> string {
     nilStr = "nil"
     return nilStr + int1
 }
 
-// func => function definition keyword (reserved word)
-// integer_mul => function name (user-defined)
-// integer => parameter name (user-defined)
-// [variable_name]: int => parameter data type (int is a reserved word)
-// [function] -> int => return data type (int is a reserved word)
+# func => function definition keyword (reserved word)
+# integer_mul => function name (user-defined)
+# integer => parameter name (user-defined)
+# [variable_name]: int => parameter data type (int is a reserved word)
+# [function] -> int => return data type (int is a reserved word)
 func integer_mul(integer: int) -> int {
     return integer * 2
 }
 
-func main() -> nil {
-    print(function_a(3) + integer_mul())
+# match => pattern matching expression, arms end in =>
+func grade(score: int) -> str {
+    match score {
+        0 => return "zero"
+        1..59 => return "fail"
+        _ => return "pass"
+    }
+}
+
+func main() {
+    print(grade(integer_mul()))
+
+    # """ opens a multi-line string literal.
+    note = """
+        a multi-line string
+    """
+
+    # ` opens a single-line interpolated template string.
+    tpl = `value: ${integer_mul()}`
+
+    # ``` opens a multi-line interpolated template string.
+    multi = ```
+        a multi-line template
+    ```
+
+    print(tpl + note + multi)
 }

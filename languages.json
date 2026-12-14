@@ -8816,28 +8816,36 @@
     "complexitychecks": [
       "for ",
       "if ",
-      "switch ",
+      "match ",
       "while ",
       "else ",
       "try ",
-      "func ",
-      "up ",
+      "catch ",
       "|| ",
       "&& ",
       "!= ",
       "== "
     ],
     "extensions": ["up"],
-    "line_comment": ["//"],
-    "multi_line": [],
+    "line_comment": ["#"],
+    "multi_line": [["/*", "*/"]],
     "quotes": [
       {
         "end": "\"",
         "start": "\""
       },
       {
+        "end": "\"\"\"",
+        "start": "\"\"\""
+      },
+      {
         "end": "`",
         "start": "`"
+      },
+      {
+        "end": "```",
+        "start": "```",
+        "ignoreEscape": true
       }
     ]
   },
