@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -577,9 +578,16 @@ func ProcessConstants() {
 	}
 
 	// Fix for https://github.com/boyter/scc/issues/250
+	// Normalise the paths so that "./vendor" or "level1//level2" match the
+	// directory the same way "vendor" and "level1/level2" do. Git history
+	// reports compare these entries against slash separated paths, so keep
+	// the result slash separated on Windows too.
 	fixedPath := make([]string, 0, len(PathDenyList))
-	for _, path := range PathDenyList {
-		fixedPath = append(fixedPath, strings.TrimRight(path, "/"))
+	for _, entry := range PathDenyList {
+		if entry != "" {
+			entry = path.Clean(filepath.ToSlash(entry))
+		}
+		fixedPath = append(fixedPath, entry)
 	}
 	PathDenyList = fixedPath
 
