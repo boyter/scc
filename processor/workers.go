@@ -695,9 +695,9 @@ func codeState(
 			i += checkLength(langFeatures.Tokens, content, i, offsetJump) - 1
 
 		case TCode:
-			if i+offsetJump >= endPoint {
-				return index, currentState, endString, endComments, false
-			}
+			// Stepped over as a check is, falling out of the loop at the end
+			// rather than going back to where the token began, which would have
+			// the next scan count the If of an End If that ends the file.
 			i += max(offsetJump, 1) - 1
 
 		case THeredoc:
@@ -811,7 +811,12 @@ func codeStateSlow(
 				i, index = end, end
 
 			case TCode:
-				i += max(offsetJump, 1) - 1
+				// Stepped over as a check is, index and all, so a loop that ends
+				// here does not have the next scan start inside the token. The
+				// bytes stepped over are code.
+				end := i + max(offsetJump, 1) - 1
+				markCode(fileJob, i+1, end)
+				i, index = end, end
 
 			case THeredoc:
 				if closer, last := heredocCloser(fileJob.Content, i+len(heredocOpener)); closer != nil {

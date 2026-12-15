@@ -1244,6 +1244,42 @@ func TestCountStatsComplexityCheckAtEndOfFile(t *testing.T) {
 	}
 }
 
+// A code token that ends the file is stepped over the same as anywhere else, so
+// a check inside it does not count, the If of Visual Basic's End If or the Case
+// of its Select Case. The bytes stepped over are still classified as code.
+func TestCountStatsCodeTokenAtEndOfFile(t *testing.T) {
+	ProcessConstants()
+
+	checks := []struct {
+		language string
+		content  string
+		want     int64
+	}{
+		{"Visual Basic", "x = 1 : End If \n", 0},
+		{"Visual Basic", "x = 1 : End If ", 0},
+		{"Visual Basic", "x = 1 : End If", 0},
+		{"Visual Basic", "x = 1 : Exit For ", 0},
+		{"Visual Basic", "x = 1 : End While ", 0},
+		{"Visual Basic", "x = 1 : Select Case ", 0},
+		{"Visual Basic for Applications", "x = 1 : End If ", 0},
+		{"Visual Basic for Applications", "x = 1 : Select Case ", 0},
+	}
+
+	for _, c := range checks {
+		for _, classify := range []bool{false, true} {
+			fileJob := FileJob{Language: c.language, ClassifyContent: classify}
+			fileJob.SetContent(c.content)
+			CountStats(&fileJob)
+			if fileJob.Complexity != c.want {
+				t.Errorf("%s: expected complexity of %d got %d for %q (classify %v)", c.language, c.want, fileJob.Complexity, c.content, classify)
+			}
+			if got := string(fileJob.FilterContentByType(ByteTypeCode)); classify && got != c.content {
+				t.Errorf("%s: expected %q as code got %q", c.language, c.content, got)
+			}
+		}
+	}
+}
+
 // A check that is the last byte of a file counts the same as it does with a
 // newline after it, Rust's ? in particular, while the tail of a longer check
 // that ends the file, the second ? of Zen C's ??, still does not count again.
