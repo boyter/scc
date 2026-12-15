@@ -265,7 +265,7 @@ features listed below may be missing from your installation.
 ```text
 $ scc -h
 Sloc, Cloc and Code. Count lines of code in a directory with complexity estimation.
-Version 4.1.0
+Version 4.2.0 (beta)
 Ben Boyter <ben@boyter.org> + Contributors
 https://github.com/boyter/scc
 
@@ -333,15 +333,15 @@ Flags:
       --directory-walker-job-workers int    controls the maximum number of workers which will walk the directory tree (default 8)
   -a, --dryness                             calculate the DRYness of the project (implies --uloc)
       --eaf float                           the effort adjustment factor derived from the cost drivers (1.0 if rated nominal) (default 1)
-      --exclude-dir strings                 directories to exclude (default [.git,.hg,.svn])
+      --exclude-dir strings                 directories to exclude (entries are normalised, so ./vendor, vendor/ and vendor// all match vendor) (default [.git,.hg,.svn])
   -x, --exclude-ext strings                 ignore file extensions (overrides include-ext) [comma separated list: e.g. go,java,js]
   -n, --exclude-file strings                ignore files with matching names (default [package-lock.json,Cargo.lock,yarn.lock,pubspec.lock,Podfile.lock,pnpm-lock.yaml])
       --expand-globs                        enable glob expansion on the files or directories
       --file-gc-count int                   number of files to parse before turning the GC on (default 10000)
-      --file-list-job-workers int           number of goroutine workers that turn a walked path into a job to be counted (default 8)
-      --file-list-queue-size int            the size of the queue of files found and ready to be read into memory (default 8)
-      --file-process-job-workers int        number of goroutine workers that process files collecting stats (default 8)
-      --file-summary-job-queue-size int     the size of the queue used to hold processed file statistics before formatting (default 8)
+      --file-list-job-workers int           number of goroutine workers that turn a walked path into a job to be counted (default 32)
+      --file-list-queue-size int            the size of the queue of files found and ready to be read into memory (default 32)
+      --file-process-job-workers int        number of goroutine workers that process files collecting stats (default 32)
+      --file-summary-job-queue-size int     the size of the queue used to hold processed file statistics before formatting (default 32)
       --find-root-config                    discover the project .sccconfig by walking up to the repository root instead of using ./.sccconfig
   -f, --format string                       set output format [tabular, wide, json, json2, csv, csv-stream, cloc-yaml, html, html-table, sql, sql-insert, openmetrics] (default "tabular")
       --format-multi string                 have multiple format output overriding --format [e.g. tabular:stdout,csv:file.csv,json:file.json]
