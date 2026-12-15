@@ -465,6 +465,24 @@ else
 fi
 rm -rf "$tmp"
 
+# exclude-dir written with a leading ./ should exclude the same directory as without it
+tmp=$(mktemp -d)
+mkdir -p "$tmp/vendor" "$tmp/keep"
+echo 'package b' > "$tmp/vendor/y.go"
+echo 'package c' > "$tmp/keep/z.go"
+out=$(cd "$tmp" && "$SCC_BIN" --exclude-dir ./vendor -f csv --by-file .)
+if echo "$out" | grep -q "z.go" && ! echo "$out" | grep -q "y.go"; then
+    echo -e "${GREEN}PASSED exclude-dir with leading ./ test"
+else
+    echo -e "${RED}======================================================="
+    echo -e "FAILED --exclude-dir ./vendor should exclude the vendor directory"
+    echo -e "${out}"
+    echo -e "=======================================================${NC}"
+    rm -rf "$tmp"
+    exit
+fi
+rm -rf "$tmp"
+
 # project .sccconfig discovery + CLI precedence (global < project < CLI)
 tmp=$(mktemp -d)
 echo 'package main' > "$tmp/main.go"
