@@ -161,15 +161,7 @@ func buildPythonStopNoComplexity() [256]bool {
 	return table
 }
 
-// pythonStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func pythonStopTable() *[256]bool {
-	if Complexity {
-		return &pythonStopNoComplexity
-	}
-
-	return &pythonStop
-}
+var pythonScanner = newCounterScanner(&pythonStop, &pythonStopNoComplexity, pythonComplexityAnchors)
 
 // pythonComplexityAnchored reports whether a complexity check of Python sits on
 // the anchor byte at index, which is what pythonStop stopped the scan on.
@@ -589,17 +581,13 @@ func pythonBlankState(content []byte, tally *counterTally, index, endPoint, floo
 }
 
 // which is the whole of the distinction Python's comment counting rests on.
-func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte, bool) {
+func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -631,11 +619,7 @@ func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor
 
 			return at, SString, closer, ignoreEscape
 		default:
-			// The byte in front of the anchor is the first thing
-			// pythonComplexityAnchored tests and the last thing the caller knows
-			// before paying for the call. A zero AND is exactly the case that
-			// function rejects on its own first test, so skipping it cannot
-			// change a count.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if pythonAnchorPrev[byteBefore(content, i, floor)]&pythonAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -660,7 +644,7 @@ func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor
 // does.
 func countLoopPython(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := pythonStopTable()
+	scan, mask := pythonScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -675,7 +659,7 @@ func countLoopPython(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, raw := pythonCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote, raw := pythonCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			if quote != nil {
 				endQuote, ignoreEscape = quote, raw
 			}

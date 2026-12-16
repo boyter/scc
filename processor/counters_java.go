@@ -94,15 +94,7 @@ func buildJavaStopNoComplexity() [256]bool {
 	return table
 }
 
-// javaStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func javaStopTable() *[256]bool {
-	if Complexity {
-		return &javaStopNoComplexity
-	}
-
-	return &javaStop
-}
+var javaScanner = newCounterScanner(&javaStop, &javaStopNoComplexity, javaComplexityAnchors)
 
 // javaComplexityAnchored reports whether a complexity check of Java sits on the
 // anchor byte at index, which is what javaStop stopped the scan on.
@@ -314,17 +306,13 @@ func buildJavaAnchorPrev() [256]uint8 {
 
 // javaCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func javaCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte) {
+func javaCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -395,7 +383,7 @@ func javaCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 // count early, the same way the generic loop does.
 func countLoopJava(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := javaStopTable()
+	scan, mask := javaScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -416,7 +404,7 @@ func countLoopJava(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := javaCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote := javaCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openQuote(quote)
 
 			return index, state

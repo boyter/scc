@@ -202,15 +202,7 @@ func buildRustStopNoComplexity() [256]bool {
 	return table
 }
 
-// rustStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func rustStopTable() *[256]bool {
-	if Complexity {
-		return &rustStopNoComplexity
-	}
-
-	return &rustStop
-}
+var rustScanner = newCounterScanner(&rustStop, &rustStopNoComplexity, rustComplexityAnchors)
 
 // rustComplexityAnchored reports whether a complexity check of Rust sits on the
 // anchor byte at index, which is what rustStop stopped the scan on.
@@ -629,7 +621,7 @@ func rustBlankState(content []byte, tally *counterTally, index, endPoint, floor 
 
 // rustCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte, bool) {
+func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
@@ -638,19 +630,15 @@ func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 	// generic loop hands back on its own. The postfix ? is the one check of
 	// Rust short enough to sit there.
 	if index == endPoint && index == len(content)-1 {
-		if content[index] == '?' && stop['?'] && rustPostfixCounts(content, index) {
+		if content[index] == '?' && mask['?'] != 0 && rustPostfixCounts(content, index) {
 			tally.Complexity++
 		}
 
 		return index, SCode, nil, false
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -709,15 +697,7 @@ func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 				tally.Complexity++
 			}
 		default:
-			// Instrumented over the Rust of ruby and of the pinned kernel,
-			// 284 files: 73.6% of the stops this loop makes are anchor stops,
-			// 96.6% of those count nothing, and 79.5% of the failures are
-			// settled by the single byte in front of the anchor. That byte is
-			// the first thing rustComplexityAnchored tests and the last thing
-			// the caller knows before paying for the call, so it is tested here
-			// instead: a zero AND is exactly the case the function rejects on
-			// its own first test, so skipping it cannot change a count. It
-			// removes 76.8% of the calls.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if rustAnchorPrev[byteBefore(content, i, floor)]&rustAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -742,7 +722,7 @@ func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 // does.
 func countLoopRust(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := rustStopTable()
+	scan, mask := rustScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -764,7 +744,7 @@ func countLoopRust(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, isRaw := rustCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote, isRaw := rustCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			if quote != nil {
 				endQuote, raw = quote, isRaw
 			}

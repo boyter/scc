@@ -15,6 +15,14 @@ func TestPhpCounterAgreesOnHandWrittenFiles(t *testing.T) {
 		content string
 	}{
 		{"empty", ""},
+		{"consecutive strings and checks", "$x = 'if (' . \"while \" . ''; if ($x) {} # else \n"},
+		{"line break in second string", "$x = 'a' . \"b\n# still quoted\"; for (;;) {}\n"},
+		{"blank string before block comment", "$x = '  '/* comment\n */;\n"},
+		{"closed string before nul", "$x = 'a'\x00b\n"},
+		{"nul inside string", "$x = 'a\x00b';\n"},
+		{"empty string at EOF", "$x = ''"},
+		{"quote before final byte", "$x = 'a"},
+		{"code after a block comment", "/* hi */ if ($x) echo 'y';\n"},
 		{"one newline", "\n"},
 		{"no trailing newline", "$x = 1;"},
 		{"open tag only", "<?php\n"},

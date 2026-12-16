@@ -78,15 +78,7 @@ func buildCStopNoComplexity() [256]bool {
 	return table
 }
 
-// cStopTable picks the table the scan runs with. The global reads as complexity
-// having been turned off.
-func cStopTable() *[256]bool {
-	if Complexity {
-		return &cStopNoComplexity
-	}
-
-	return &cStop
-}
+var cScanner = newCounterScanner(&cStop, &cStopNoComplexity, cComplexityAnchors)
 
 // cComplexityAnchored reports whether a complexity check of C sits on the
 // anchor byte at index, which is what cStop stopped the scan on.
@@ -262,17 +254,13 @@ func buildCAnchorPrev() [256]uint8 {
 
 // cCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState) {
+func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -308,12 +296,8 @@ func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int,
 
 			return i, SCode
 		default:
-			// 94% of anchor stops fail, and 88% of those are settled by the
-			// byte in front of the anchor alone. This is that test, hoisted in
-			// front of the call that would otherwise be paid to reach it: a
-			// zero AND is exactly the case cComplexityAnchored rejects on its
-			// own first test, so it cannot change a count. It skips four calls
-			// in five over the kernel.
+			// Even after filtering pairs, reject impossible
+			// preceding bytes before calling the full matcher.
 			if cAnchorPrev[byteBefore(content, i, floor)]&cAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -338,7 +322,7 @@ func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int,
 // generic loop does.
 func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := cStopTable()
+	scan, mask := cScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -347,7 +331,7 @@ func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			return cCodeState(content, &tally, index, endPoint, floor, stop)
+			return cCodeState(content, &tally, index, endPoint, floor, scan, mask)
 		case SString:
 			return counterStringState(content, index, endPoint, floor, cQuote, false)
 		case SComment, SCommentCode:

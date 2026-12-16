@@ -163,15 +163,7 @@ func buildSwiftStopNoComplexity() [256]bool {
 	return table
 }
 
-// swiftStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func swiftStopTable() *[256]bool {
-	if Complexity {
-		return &swiftStopNoComplexity
-	}
-
-	return &swiftStop
-}
+var swiftScanner = newCounterScanner(&swiftStop, &swiftStopNoComplexity, swiftComplexityAnchors)
 
 // swiftComplexityAnchored reports whether a complexity check of Swift sits on
 // the anchor byte at index, which is what swiftStop stopped the scan on.
@@ -446,7 +438,7 @@ func swiftBlankState(content []byte, tally *counterTally, index, floor int) (int
 
 // swiftCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func swiftCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte, bool) {
+func swiftCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
@@ -455,19 +447,15 @@ func swiftCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 	// generic loop hands back on its own. The ? is the one check of Swift short
 	// enough to sit there.
 	if index == endPoint && index == len(content)-1 {
-		if content[index] == '?' && stop['?'] && wordStartsAt(content, index, floor) {
+		if content[index] == '?' && mask['?'] != 0 && wordStartsAt(content, index, floor) {
 			tally.Complexity++
 		}
 
 		return index, SCode, nil, false
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -514,15 +502,7 @@ func swiftCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 				return quote, SString, endQuote, true
 			}
 		default:
-			// Instrumented over what Swift there is to hand, 46 files: 73.0% of
-			// the stops this loop makes are anchor stops, 95.3% of those count
-			// nothing, and 77.9% of the failures are settled by the single byte
-			// in front of the anchor. That byte is the first thing
-			// swiftComplexityAnchored tests and the last thing the caller knows
-			// before paying for the call, so it is tested here instead: a zero
-			// AND is exactly the case the function rejects on its own first
-			// test, so skipping it cannot change a count. It removes 74.3% of
-			// the calls.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if swiftAnchorPrev[byteBefore(content, i, floor)]&swiftAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -547,7 +527,7 @@ func swiftCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 // count early, the same way the generic loop does.
 func countLoopSwift(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := swiftStopTable()
+	scan, mask := swiftScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -574,7 +554,7 @@ func countLoopSwift(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, raw := swiftCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote, raw := swiftCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openQuote(quote, raw)
 			if state == SMulticommentCode {
 				commentDepth = 1

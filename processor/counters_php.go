@@ -98,15 +98,7 @@ func buildPhpStopNoComplexity() [256]bool {
 	return table
 }
 
-// phpStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func phpStopTable() *[256]bool {
-	if Complexity {
-		return &phpStopNoComplexity
-	}
-
-	return &phpStop
-}
+var phpScanner = newCounterScanner(&phpStop, &phpStopNoComplexity, phpComplexityAnchors)
 
 // phpComplexityAnchored reports whether a complexity check of PHP sits on the
 // anchor byte at index, which is what phpStop stopped the scan on.
@@ -301,17 +293,13 @@ func phpBlankState(content []byte, tally *counterTally, index, floor int) (int, 
 
 // phpCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func phpCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte) {
+func phpCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -344,22 +332,26 @@ func phpCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 			// of it and so is not escaped; the state machine cannot reach here
 			// on it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				if curByte == '"' {
-					return i, SString, phpDoubleQuote
-				}
-
-				return i, SString, phpSingleQuote
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			// Consume a same-line string here so its closer can return
+			// straight to the scan. Carry the quote back to the shared
+			// loop only when the string crosses a newline or reaches EOF.
+			quote := phpSingleQuote
+			if curByte == '"' {
+				quote = phpDoubleQuote
+			}
+			if i+1 >= endPoint {
+				return i, SString, quote
+			}
+			closeAt, state := counterStringState(content, i+1, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		default:
-			// Ninety percent of anchor stops fail, and three quarters of those
-			// are settled by the byte in front of the anchor alone. This is that
-			// test, hoisted in front of the call that would otherwise be paid to
-			// reach it: a zero AND is exactly the case phpComplexityAnchored
-			// rejects on its own first test, so it cannot change a count. See
-			// phpAnchorPrev.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if phpAnchorPrev[byteBefore(content, i, floor)]&phpAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -384,7 +376,7 @@ func phpCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 // count early, the same way the generic loop does.
 func countLoopPHP(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := phpStopTable()
+	scan, mask := phpScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -404,7 +396,7 @@ func countLoopPHP(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := phpCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote := phpCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openQuote(quote)
 
 			return index, state
@@ -424,6 +416,11 @@ func countLoopPHP(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := phpBlankState(content, &tally, index, floor)
+			// A plain first byte leaves us in code. Continue from
+			// the next byte without another trip through the dispatcher.
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = phpCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
 
 			return index, state

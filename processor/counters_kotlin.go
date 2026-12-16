@@ -108,15 +108,7 @@ func buildKotlinStopNoComplexity() [256]bool {
 	return table
 }
 
-// kotlinStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func kotlinStopTable() *[256]bool {
-	if Complexity {
-		return &kotlinStopNoComplexity
-	}
-
-	return &kotlinStop
-}
+var kotlinScanner = newCounterScanner(&kotlinStop, &kotlinStopNoComplexity, kotlinComplexityAnchors)
 
 // kotlinComplexityAnchored reports whether a complexity check of Kotlin sits on
 // the anchor byte at index, which is what kotlinStop stopped the scan on.
@@ -337,17 +329,13 @@ func buildKotlinAnchorPrev() [256]uint8 {
 
 // kotlinCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte) {
+func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -395,12 +383,7 @@ func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor
 
 			return i, SCode, nil
 		default:
-			// The byte in front of the anchor is the first thing
-			// kotlinComplexityAnchored looks at, and it settles most of the
-			// anchor stops that go on to count nothing. This is that test
-			// hoisted in front of the call that would otherwise be paid to
-			// reach it: a zero AND is exactly the case the function rejects on
-			// its own first test, so skipping it cannot change a count.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if kotlinAnchorPrev[byteBefore(content, i, floor)]&kotlinAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -425,7 +408,7 @@ func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor
 // count early, the same way the generic loop does.
 func countLoopKotlin(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := kotlinStopTable()
+	scan, mask := kotlinScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -453,7 +436,7 @@ func countLoopKotlin(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := kotlinCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote := kotlinCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openQuote(quote)
 			if state == SMulticommentCode {
 				commentDepth = 1

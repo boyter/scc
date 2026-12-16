@@ -120,15 +120,7 @@ func buildScalaStopNoComplexity() [256]bool {
 	return table
 }
 
-// scalaStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func scalaStopTable() *[256]bool {
-	if Complexity {
-		return &scalaStopNoComplexity
-	}
-
-	return &scalaStop
-}
+var scalaScanner = newCounterScanner(&scalaStop, &scalaStopNoComplexity, scalaComplexityAnchors)
 
 // scalaBracketCheck reports whether one of the four bracket checks sits at
 // index, which is a >  or a <  with an optional = between the bracket and the
@@ -360,17 +352,13 @@ func scalaBlankState(content []byte, tally *counterTally, index, floor int) (int
 
 // scalaCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func scalaCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte) {
+func scalaCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -419,16 +407,7 @@ func scalaCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 				return i + 1, SString, scalaApostrophe
 			}
 		default:
-			// Instrumented over 48.8MB of Java read as Scala, there being no
-			// Scala on this machine to measure and the two being spelled out of
-			// the same bytes: 64.6% of the stops this loop makes are anchor
-			// stops, 92.7% of those count nothing, and 84.4% of the failures
-			// are settled by the single byte in front of the anchor. That byte
-			// is the first thing scalaComplexityAnchored tests and the last
-			// thing the caller knows before paying for the call, so it is
-			// tested here instead: a zero AND is exactly the case the function
-			// rejects on its own first test, so skipping it cannot change a
-			// count. It removes 78.2% of the calls.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if scalaAnchorPrev[byteBefore(content, i, floor)]&scalaAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -453,7 +432,7 @@ func scalaCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 // count early, the same way the generic loop does.
 func countLoopScala(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := scalaStopTable()
+	scan, mask := scalaScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -481,7 +460,7 @@ func countLoopScala(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := scalaCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote := scalaCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openQuote(quote)
 			if state == SMulticommentCode {
 				commentDepth = 1
