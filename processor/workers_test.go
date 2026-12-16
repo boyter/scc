@@ -1280,6 +1280,48 @@ func TestCountStatsCodeTokenAtEndOfFile(t *testing.T) {
 	}
 }
 
+// Every byte of a code token is code, wherever the token sits, as is every byte
+// of a word that only looks like a word comment, the REM in x.Remove(0). Both
+// used to classify only their first byte, leaving the rest of End If at the
+// start of a line, or of REMOVE, as blank.
+func TestCountStatsClassifyStepsOverWholeToken(t *testing.T) {
+	ProcessConstants()
+
+	checks := []struct {
+		language string
+		content  string
+		want     string
+	}{
+		{"Visual Basic", "End If\nx = 1\n", "End If\nx = 1\n"},
+		{"Visual Basic", "Dim s As String\ns = \"End If\"\nEnd If ", "Dim s As String\ns = \"       \nEnd If "},
+		{"Visual Basic", "Dim s As String\ns = \"End If\"\nEnd If", "Dim s As String\ns = \"       \nEnd If"},
+		{"Visual Basic for Applications", "End If ", "End If "},
+		{"Visual Basic", "x = REMOVE\n", "x = REMOVE\n"},
+		{"Visual Basic", "x = REMOVE", "x = REMOVE"},
+		{"Visual Basic", "x.Remove(0)\n", "x.Remove(0)\n"},
+		{"Visual Basic", "x = aREM", "x = aREM"},
+		{"Batch", "set x=REMOTE\n", "set x=REMOTE\n"},
+		{"Autoconf", "x = xdnl", "x = xdnl"},
+	}
+
+	for _, c := range checks {
+		plain := FileJob{Language: c.language}
+		plain.SetContent(c.content)
+		CountStats(&plain)
+
+		fileJob := FileJob{Language: c.language, ClassifyContent: true}
+		fileJob.SetContent(c.content)
+		CountStats(&fileJob)
+
+		if got := string(fileJob.FilterContentByType(ByteTypeCode)); got != c.want {
+			t.Errorf("%s: expected %q as code got %q", c.language, c.want, got)
+		}
+		if fileJob.Code != plain.Code || fileJob.Comment != plain.Comment || fileJob.Complexity != plain.Complexity {
+			t.Errorf("%s: classifying %q changed the count", c.language, c.content)
+		}
+	}
+}
+
 // A check that is the last byte of a file counts the same as it does with a
 // newline after it, Rust's ? in particular, while the tail of a longer check
 // that ends the file, the second ? of Zen C's ??, still does not count again.
