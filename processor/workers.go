@@ -646,11 +646,10 @@ func codeState(
 			// opened a comment on it or not, but a token spelled as a word still
 			// needs its word boundary. Otherwise the REM in x.Remove(0) would
 			// hide the rest of the line, its complexity and any string opened
-			// there that runs on to the next line.
+			// there that runs on to the next line. The word is stepped over as a
+			// code token is, falling out of the loop at the end rather than going
+			// back to where it began.
 			if langFeatures.WordComments && !commentOpensHere(content, index, offsetJump) {
-				if i+offsetJump >= endPoint {
-					return index, currentState, endString, endComments, false
-				}
 				i += max(offsetJump, 1) - 1
 				continue
 			}
@@ -695,9 +694,9 @@ func codeState(
 			i += checkLength(langFeatures.Tokens, content, i, offsetJump) - 1
 
 		case TCode:
-			if i+offsetJump >= endPoint {
-				return index, currentState, endString, endComments, false
-			}
+			// Stepped over as a check is, falling out of the loop at the end
+			// rather than going back to where the token began, which would have
+			// the next scan count the If of an End If that ends the file.
 			i += max(offsetJump, 1) - 1
 
 		case THeredoc:
@@ -710,7 +709,8 @@ func codeState(
 
 	// The byte at a time scan reports the last byte it looked at, which after a
 	// run to the end is the one before endPoint, or endPoint itself when the
-	// loop got there by stepping over a check that ends the file.
+	// loop got there by stepping over a check, a code token or a word that only
+	// looks like a comment, when one of them ends the file.
 	if endPoint > start {
 		index = min(i, endPoint+1) - 1
 	}
@@ -770,9 +770,13 @@ func codeStateSlow(
 				return i, currentState, stringEnd, endComments, ignoreEscape
 
 			case TSlcomment:
-				// The same word boundary as codeState, see there.
+				// The same word boundary as codeState, see there. The word is
+				// stepped over as a code token is, index and all, and its bytes
+				// are code.
 				if langFeatures.WordComments && !commentOpensHere(fileJob.Content, index, offsetJump) {
-					i += max(offsetJump, 1) - 1
+					end := i + max(offsetJump, 1) - 1
+					markCode(fileJob, i+1, end)
+					i, index = end, end
 					continue
 				}
 				currentState = SCommentCode
@@ -811,7 +815,12 @@ func codeStateSlow(
 				i, index = end, end
 
 			case TCode:
-				i += max(offsetJump, 1) - 1
+				// Stepped over as a check is, index and all, so a loop that ends
+				// here does not have the next scan start inside the token. The
+				// bytes stepped over are code.
+				end := i + max(offsetJump, 1) - 1
+				markCode(fileJob, i+1, end)
+				i, index = end, end
 
 			case THeredoc:
 				if closer, last := heredocCloser(fileJob.Content, i+len(heredocOpener)); closer != nil {
@@ -964,10 +973,10 @@ func blankState(
 
 	case TCode:
 		currentState = SCode
-		if fileJob.ContentByteType != nil {
-			fileJob.ContentByteType[index] = ByteTypeCode
-		}
-		index += max(offsetJump, 1) - 1
+		// The bytes stepped over are code, as for a check above.
+		end := index + max(offsetJump, 1) - 1
+		markCode(fileJob, index, end)
+		index = end
 
 	case THeredoc:
 		if closer, last := heredocCloser(fileJob.Content, index+len(heredocOpener)); closer != nil {
