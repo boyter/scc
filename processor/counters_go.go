@@ -98,15 +98,7 @@ func buildGoStopNoComplexity() [256]bool {
 	return table
 }
 
-// goStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func goStopTable() *[256]bool {
-	if Complexity {
-		return &goStopNoComplexity
-	}
-
-	return &goStop
-}
+var goPairs = buildPairs(&goStopNoComplexity, goComplexityAnchors)
 
 // goBlockOpens reports whether a byte closes a keyword of Go that is written
 // with a space, a bracket or a brace behind it, which for and switch both are.
@@ -339,17 +331,13 @@ func goBlankState(content []byte, tally *counterTally, index, floor int) (int, c
 
 // goCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func goCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte, bool) {
+func goCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -386,15 +374,8 @@ func goCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 
 			return i, SCode, nil, false
 		default:
-			// Instrumented over kubernetes, 17,839 files and 177MB: 63.4% of
-			// the stops this loop makes are anchor stops, 91.7% of those count
-			// nothing, and 85.4% of the failures are settled by the single byte
-			// in front of the anchor. That byte is the first thing
-			// goComplexityAnchored tests and the last thing the caller knows
-			// before paying for the call, so it is tested here instead: a zero
-			// AND is exactly the case the function rejects on its own first
-			// test, so skipping it cannot change a count. It removes 78.3% of
-			// the calls.
+			// Even after filtering pairs, reject impossible
+			// preceding bytes before calling the full matcher.
 			if goAnchorPrev[byteBefore(content, i, floor)]&goAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -419,7 +400,11 @@ func goCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 // early, the same way the generic loop does.
 func countLoopGo(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := goStopTable()
+	// Pick once per file. With --no-complexity only structural bytes matter.
+	scan, mask := goPairs.scan, stopMask(&goStop)
+	if Complexity {
+		scan, mask = scanToStop, stopMask(&goStopNoComplexity)
+	}
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -441,7 +426,7 @@ func countLoopGo(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, raw := goCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote, raw := goCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openString(quote, raw)
 
 			return index, state
