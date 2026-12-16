@@ -18,6 +18,7 @@ func TestPairScanner(t *testing.T) {
 	}{
 		{"C", &cPairs, &cStopNoComplexity, &cStop, cComplexityAnchors},
 		{"Go", &goPairs, &goStopNoComplexity, &goStop, goComplexityAnchors},
+		{"Java", &javaPairs, &javaStopNoComplexity, &javaStop, javaComplexityAnchors},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mask := stopMask(tc.stop)

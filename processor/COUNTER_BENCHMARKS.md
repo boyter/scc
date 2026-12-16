@@ -1,4 +1,4 @@
-# Checking the C and Go pair scanners
+# Checking C, Go, Java and token-free counters
 
 Run these commands in Bash from the repository root on Linux. Use the same
 Go toolchain, CPU affinity, corpus and flags for both revisions. The original
@@ -9,8 +9,8 @@ page cache.
 
 ## Check correctness
 
-Set `linux` to an existing kernel checkout. Leave `SCC_DIFF_LIMIT` unset
-to compare every C, header and Go file against the generic counter. Check
+Set `linux` and `SCC_DIFF_CORPUS` to Linux and Java source trees. Leave `SCC_DIFF_LIMIT` unset
+to compare every C, header, Java and Go file against the generic counter. Check
 that both modes log nonzero file counts and zero disagreements. The pair
 test runs without a corpus and checks all 65,536 byte pairs for each table,
 window alignment and short tails.
@@ -18,19 +18,20 @@ window alignment and short tails.
 ```bash
 set -eo pipefail
 linux=/absolute/path/to/linux
+export SCC_DIFF_CORPUS=/absolute/path/to/java/sources
 export SCC_DIFF_GO_CORPUS="$(go env GOROOT)/src"
 unset SCC_DIFF_LIMIT
 go version
 git -C "$linux" rev-parse HEAD
 go test -count=1 ./...
 SCC_DIFF_C_CORPUS="$linux" go test -count=1 -v ./processor \
-  -run '^Test(PairScanner|(C|Go)CounterAgreesOnTheCorpus(WithComplexityOff)?)$'
+  -run '^Test(PairScanner|Text.*|NoToken.*|(C|Go|Java)CounterAgreesOnTheCorpus(WithComplexityOff)?)$'
 ```
 
 ## Compare two committed revisions
 
 The default baseline predates the pair scanner. Set `base` to a different
-commit to check a later change. Use a temporary directory outside both
+commit to check a later change. Use a temporary directory outside the
 corpora. Building both revisions in the same directory also avoids changing
 source paths between builds.
 
@@ -44,13 +45,15 @@ for v in before after; do
   git rev-parse "$rev"
   mkdir "$tmp/src"
   git archive "$rev" | tar -x -C "$tmp/src"
+  # Give the baseline the same benchmark harness as the new code.
+  cp processor/counters_text_bench_test.go "$tmp/src/processor/"
   (cd "$tmp/src"
    go build -buildvcs=false -o "$tmp/$v" .
    go test -buildvcs=false -c -o "$tmp/$v.test" ./processor)
   mv "$tmp/src" "$tmp/$v-src"
 done
 
-for tree in "$linux" "$SCC_DIFF_GO_CORPUS"; do
+for tree in "$linux" "$SCC_DIFF_GO_CORPUS" "$SCC_DIFF_CORPUS"; do
   for flag in '' -c; do
     for v in before after; do
       "$tmp/$v" $flag --by-file -f csv "$tree" | LC_ALL=C sort > "$tmp/$v.csv"
@@ -70,10 +73,16 @@ for each benchmark. The C benchmark samples the first 400 C files under
 ```bash
 for v in before after; do
   SCC_DIFF_C_CORPUS="$linux/drivers/net" taskset -c 3 "$tmp/$v.test" \
-    -test.run '^$' -test.bench 'CountStats(C|Go)Corpus(Specialised|NoComplexity)$' \
+    -test.run '^$' -test.bench '^(BenchmarkTextLines|BenchmarkCountStats(C|Go|Java)Corpus(Specialised|NoComplexity|NoComplexitySpecialised))$' \
     -test.benchmem -test.benchtime=500ms -test.count=5 | tee "$tmp/$v.txt"
 done
 ```
+
+The text benchmark covers short lines, CRLF, prose, indentation and long
+space runs. To isolate the Java and text changes, set `base=44c00df` above.
+The Java benchmark uses up to 400 files (Openfire 4.4.2 in the original run). For a short-line CLI input, copy
+a dictionary to a file SCC recognises, for example
+`cp /usr/share/dict/words "$tmp/words.txt"` on systems with that dictionary.
 
 For the CLI, use all cores and include startup, traversal, reads and output.
 Run 24 pairs in balanced random order after warming each binary twice.
@@ -84,8 +93,12 @@ the original single-byte scanner. Avoid other CPU-intensive work during runs.
 
 ```bash
 for mode in default off; do
+  # Choose one workload per run. Keep both builds on the same input.
   args=("$linux")
-  if [[ $mode == off ]]; then args=(-c "$linux"); fi
+  # args=(-i java "$SCC_DIFF_CORPUS")
+  # args=("$tmp/words.txt")
+  # args=(-i txt,rst "$linux/Documentation")
+  if [[ $mode == off ]]; then args=(-c "${args[@]}"); fi
   log="$tmp/$mode.tsv"
   : > "$log"
   "$tmp/before" "${args[@]}" > "$tmp/ref"

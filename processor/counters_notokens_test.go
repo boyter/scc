@@ -3,6 +3,7 @@
 package processor
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -52,6 +53,9 @@ func TestNoTokenPathAgreesOnHandWrittenFiles(t *testing.T) {
 		{"a nul before the last byte", "a,b,c\n\x00\n"},
 		{"a nul mid line", "a,\x00,c\nmore\n"},
 		{"a nul on the first byte", "\x00abc\n"},
+		{"nul after ignored nuls", "\x00abc\n \t\x00\x00x\n"},
+		{"nul at binary window end", strings.Repeat("x", 9999) + "\x00z"},
+		{"nul beyond binary window", strings.Repeat("x", 10000) + "\x00z"},
 
 		// Past the ten thousand byte window a nul stops mattering to both.
 		{"a nul past the binary window", strings.Repeat("filler line\n", 1200) + "x\x00y\nz\n"},
@@ -115,6 +119,47 @@ func TestNoTokenPathCoversTheLanguagesThatDeclareNothing(t *testing.T) {
 		feature, ok := LanguageFeatures[want]
 		if !ok || !noTokensAtAll(feature) {
 			t.Errorf("%s should reach the no-token path", want)
+		}
+	}
+}
+
+// Exercise partial words, multiple dense blocks and the switch back to
+// newline searches when the next block starts a long line.
+func TestTextBlockBoundaries(t *testing.T) {
+	ProcessConstants()
+	for _, n := range []int{511, 512, 513, 4095, 4096, 4097, 8193, 9999, 10000, 10001} {
+		for _, tail := range []string{"", "\n", " \r\n\t", "\x00x", "x\x00y", "\n\x00y", strings.Repeat(" ", 4100) + "\n", strings.Repeat("x", 8192)} {
+			prefix := strings.Repeat("a\n\n\t \r\n\xff", n/8+1)[:n]
+			for _, bom := range []string{"", "\xef\xbb\xbf"} {
+				data := []byte(bom + prefix + tail)
+				fast, generic := countBothWays(t, "Plain Text", data)
+				compareCounts(t, "Plain Text", fmt.Sprintf("prefix %d BOM %d tail %q", n, len(bom), tail[:min(len(tail), 8)]), fast, generic)
+			}
+		}
+	}
+}
+
+// A byte over ASCII space is always code. The rest must still follow the
+// exact whitespace rules, including vertical tab and form feed as code.
+func TestTextBlankCandidates(t *testing.T) {
+	for offset := range 8 {
+		for b := range 256 {
+			data := []byte("xxxxxxxxxxxxxxxx\n")
+			data[offset] = '\n'
+			data[offset+1] = byte(b)
+			data[offset+2] = '\n'
+			var want int64
+			for i, c := range data[:8] {
+				if c == '\n' && data[i+1] == '\n' {
+					want++
+				}
+				if c == '\n' && isBlankRun[data[i+1]] && data[i+2] == '\n' {
+					want++
+				}
+			}
+			if got := countBlankAfterLF(data, 8); got != want {
+				t.Fatalf("offset %d, byte %#x: got %d blank lines, want %d", offset, b, got, want)
+			}
 		}
 	}
 }
