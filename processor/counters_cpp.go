@@ -108,15 +108,7 @@ func buildCppStopNoComplexity() [256]bool {
 	return table
 }
 
-// cppStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func cppStopTable() *[256]bool {
-	if Complexity {
-		return &cppStopNoComplexity
-	}
-
-	return &cppStop
-}
+var cppScanner = newCounterScanner(&cppStop, &cppStopNoComplexity, cppComplexityAnchors)
 
 // cppComplexityAnchored reports whether a complexity check of C++ sits on the
 // anchor byte at index, which is what cppStop stopped the scan on.
@@ -355,17 +347,13 @@ func buildCppAnchorPrev() [256]uint8 {
 
 // cppCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte, bool) {
+func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -407,12 +395,7 @@ func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 
 			return i, SCode, nil, false
 		default:
-			// The byte in front of the anchor is the first thing
-			// cppComplexityAnchored looks at, and it settles most of the
-			// anchor stops that go on to count nothing. This is that test
-			// hoisted in front of the call that would otherwise be paid to
-			// reach it: a zero AND is exactly the case the function rejects on
-			// its own first test, so skipping it cannot change a count.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if cppAnchorPrev[byteBefore(content, i, floor)]&cppAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -437,7 +420,7 @@ func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 // generic loop does.
 func countLoopCpp(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := cppStopTable()
+	scan, mask := cppScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -454,7 +437,7 @@ func countLoopCpp(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, raw := cppCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote, raw := cppCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			if quote != nil {
 				endQuote, inRawString = quote, raw
 			}

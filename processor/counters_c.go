@@ -78,7 +78,7 @@ func buildCStopNoComplexity() [256]bool {
 	return table
 }
 
-var cPairs = buildPairs(&cStopNoComplexity, cComplexityAnchors)
+var cScanner = newCounterScanner(&cStop, &cStopNoComplexity, cComplexityAnchors)
 
 // cComplexityAnchored reports whether a complexity check of C sits on the
 // anchor byte at index, which is what cStop stopped the scan on.
@@ -322,11 +322,7 @@ func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int,
 // generic loop does.
 func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	// Pick once per file. With --no-complexity only structural bytes matter.
-	scan, mask := cPairs.scan, stopMask(&cStop)
-	if Complexity {
-		scan, mask = scanToStop, stopMask(&cStopNoComplexity)
-	}
+	scan, mask := cScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 

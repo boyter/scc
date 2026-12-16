@@ -98,7 +98,7 @@ func buildGoStopNoComplexity() [256]bool {
 	return table
 }
 
-var goPairs = buildPairs(&goStopNoComplexity, goComplexityAnchors)
+var goScanner = newCounterScanner(&goStop, &goStopNoComplexity, goComplexityAnchors)
 
 // goBlockOpens reports whether a byte closes a keyword of Go that is written
 // with a space, a bracket or a brace behind it, which for and switch both are.
@@ -400,11 +400,7 @@ func goCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 // early, the same way the generic loop does.
 func countLoopGo(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	// Pick once per file. With --no-complexity only structural bytes matter.
-	scan, mask := goPairs.scan, stopMask(&goStop)
-	if Complexity {
-		scan, mask = scanToStop, stopMask(&goStopNoComplexity)
-	}
+	scan, mask := goScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 

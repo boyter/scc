@@ -94,7 +94,7 @@ func buildJavaStopNoComplexity() [256]bool {
 	return table
 }
 
-var javaPairs = buildPairs(&javaStopNoComplexity, javaComplexityAnchors)
+var javaScanner = newCounterScanner(&javaStop, &javaStopNoComplexity, javaComplexityAnchors)
 
 // javaComplexityAnchored reports whether a complexity check of Java sits on the
 // anchor byte at index, which is what javaStop stopped the scan on.
@@ -383,10 +383,7 @@ func javaCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 // count early, the same way the generic loop does.
 func countLoopJava(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	scan, mask := javaPairs.scan, stopMask(&javaStop)
-	if Complexity {
-		scan, mask = scanToStop, stopMask(&javaStopNoComplexity)
-	}
+	scan, mask := javaScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 

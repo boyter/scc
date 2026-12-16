@@ -100,15 +100,7 @@ func buildTsStopNoComplexity() [256]bool {
 	return table
 }
 
-// tsStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func tsStopTable() *[256]bool {
-	if Complexity {
-		return &tsStopNoComplexity
-	}
-
-	return &tsStop
-}
+var tsScanner = newCounterScanner(&tsStop, &tsStopNoComplexity, tsComplexityAnchors)
 
 // tsEqualityToken reports the length of the equality check that begins at
 // index, or zero where none does, taking the longest of the four the way the
@@ -362,17 +354,13 @@ func tsBlankState(content []byte, tally *counterTally, index, endPoint, floor in
 
 // tsCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func tsCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte) {
+func tsCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -448,12 +436,7 @@ func tsCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 				i += length - 1
 			}
 		default:
-			// Ninety nine percent of anchor stops fail, and three quarters of
-			// those are settled by the byte in front of the anchor alone. This
-			// is that test, hoisted in front of the call that would otherwise be
-			// paid to reach it: a zero AND is exactly the case
-			// tsComplexityAnchored rejects on its own first test, so it cannot
-			// change a count. See tsAnchorPrev.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if tsAnchorPrev[byteBefore(content, i, floor)]&tsAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -478,7 +461,7 @@ func tsCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 // ended the count early, the same way the generic loop does.
 func countLoopTypeScript(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := tsStopTable()
+	scan, mask := tsScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -494,7 +477,7 @@ func countLoopTypeScript(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := tsCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote := tsCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openQuote(quote)
 
 			return index, state

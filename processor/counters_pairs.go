@@ -5,9 +5,37 @@ package processor
 import (
 	"encoding/binary"
 	"math/bits"
+	"sync"
 )
 
 type stopScanner func(content []byte, i, end int, mask *[256]uint8) int
+
+// counterScanner holds the same tables and spellings used by the conformance
+// tests. C and C++ each share their scanner with their header counter.
+type counterScanner struct {
+	Stop, StopNoComplexity *[256]bool
+	Anchors                map[string]byte
+	once                   sync.Once
+	scan                   stopScanner
+}
+
+func newCounterScanner(stop, structural *[256]bool, anchors map[string]byte) *counterScanner {
+	return &counterScanner{Stop: stop, StopNoComplexity: structural, Anchors: anchors}
+}
+
+// Select once per file. Only languages counted with complexity need a pair
+// table. Publish the bound method once so workers can share it without
+// allocating a method value for each file.
+func (s *counterScanner) forMode(noComplexity bool) (stopScanner, *[256]uint8) {
+	if noComplexity {
+		return scanToStop, stopMask(s.StopNoComplexity)
+	}
+	s.once.Do(func() {
+		table := buildPairs(s.StopNoComplexity, s.Anchors)
+		s.scan = table.scan
+	})
+	return s.scan, stopMask(s.Stop)
+}
 
 // Keep the whole anchor byte and six bits of its neighbour. Collisions
 // only cause an extra stop. The caller still checks the full spelling and

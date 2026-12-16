@@ -134,15 +134,7 @@ func buildLLVMStopNoComplexity() [256]bool {
 	return table
 }
 
-// llvmStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func llvmStopTable() *[256]bool {
-	if Complexity {
-		return &llvmStopNoComplexity
-	}
-
-	return &llvmStop
-}
+var llvmScanner = newCounterScanner(&llvmStop, &llvmStopNoComplexity, llvmComplexityAnchors)
 
 // llvmComplexityAnchored reports whether a complexity check of LLVM IR sits on
 // the anchor byte at index, which is what llvmStop stopped the scan on.
@@ -374,17 +366,13 @@ func llvmBlankState(content []byte, tally *counterTally, index, floor int) (int,
 
 // llvmCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func llvmCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState) {
+func llvmCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -415,11 +403,7 @@ func llvmCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 
 			return i, SString
 		default:
-			// The byte in front of the anchor is the first thing
-			// llvmComplexityAnchored tests and the last thing the caller knows
-			// before paying for the call. A zero AND is exactly the case that
-			// function rejects on its own first test, so skipping it cannot
-			// change a count.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if llvmAnchorPrev[byteBefore(content, i, floor)]&llvmAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -444,7 +428,7 @@ func llvmCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 // count early, the same way the generic loop does.
 func countLoopLLVMIR(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := llvmStopTable()
+	scan, mask := llvmScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -453,7 +437,7 @@ func countLoopLLVMIR(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			return llvmCodeState(content, &tally, index, endPoint, floor, stop)
+			return llvmCodeState(content, &tally, index, endPoint, floor, scan, mask)
 		case SString:
 			return counterStringState(content, index, endPoint, floor, llvmQuote, false)
 		case SComment, SCommentCode:

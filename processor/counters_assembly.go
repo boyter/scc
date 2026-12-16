@@ -105,15 +105,7 @@ func buildAsmStopNoComplexity() [256]bool {
 	return table
 }
 
-// asmStopTable picks the table the scan runs with. The global reads as
-// complexity having been turned off.
-func asmStopTable() *[256]bool {
-	if Complexity {
-		return &asmStopNoComplexity
-	}
-
-	return &asmStop
-}
+var asmScanner = newCounterScanner(&asmStop, &asmStopNoComplexity, asmComplexityAnchors)
 
 // asmComplexityAnchored reports whether a complexity check of Assembly sits on
 // the anchor byte at index, which is what asmStop stopped the scan on.
@@ -315,17 +307,13 @@ func asmBlankState(content []byte, tally *counterTally, index, floor int) (int, 
 
 // asmCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func asmCodeState(content []byte, tally *counterTally, index, endPoint, floor int, stop *[256]bool) (int, counterState, []byte) {
+func asmCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
-	mask := stopMask(stop)
-
 	for i := index; i < endPoint; i++ {
-		// Eight bytes answered at a time, without a branch between them. See
-		// scanToStop.
-		at := scanToStop(content, i, endPoint, mask)
+		at := scan(content, i, endPoint, mask)
 		if at < 0 {
 			break
 		}
@@ -360,11 +348,7 @@ func asmCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 
 			return i, SCode, nil
 		default:
-			// The byte in front of the anchor is the first thing
-			// asmComplexityAnchored tests and the last thing the caller knows
-			// before paying for the call. A zero AND is exactly the case that
-			// function rejects on its own first test, so skipping it cannot
-			// change a count.
+			// Reject impossible preceding bytes before calling the full matcher.
 			if asmAnchorPrev[byteBefore(content, i, floor)]&asmAnchorBit[curByte] == 0 {
 				continue
 			}
@@ -389,7 +373,7 @@ func asmCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 // ended the count early, the same way the generic loop does.
 func countLoopAssembly(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	stop := asmStopTable()
+	scan, mask := asmScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -410,7 +394,7 @@ func countLoopAssembly(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := asmCodeState(content, &tally, index, endPoint, floor, stop)
+			index, state, quote := asmCodeState(content, &tally, index, endPoint, floor, scan, mask)
 			openString(quote)
 
 			return index, state
