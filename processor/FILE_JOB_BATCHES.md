@@ -52,11 +52,10 @@ run. No larger cap consistently beat 16. Even on Linux, where 64 had the
 lowest median, the mean paired saving over 16 was 1.1% with a 95%
 bootstrap interval from −0.4% to +2.5%. A separate run counting occupied
 slots at each send showed why larger arrays bought little.
-At 16 the average batches held
-12.7, 10.8 and 14.9 jobs respectively. At 64 they held 17.6, 13.1 and
-25.0. Only 0.7% of Linux batches filled all 64 slots. Every send would
-still copy 512 bytes on a 64-bit machine, four times the cost in bytes of
-the 16-pointer array.
+At 16 the average batches held 12.7, 10.8 and 14.9 jobs respectively.
+At 64 they held 17.6, 13.1 and 25.0. Only 0.7% of Linux batches filled
+all 64 slots. Each send would still copy 512 bytes on a 64-bit machine,
+four times the size of the 16-pointer array.
 
 Small projects can pay a little extra latency. With 120 to 360 paired
 runs per input, median paired changes for 14 to 30 files ranged from
@@ -71,7 +70,11 @@ trees before changing the cap.
 Run from the repository root at the batching revision with Bash and GNU
 tools. The tests exercise empty input, the initial ramp, the byte threshold,
 oversized files, the final partial batch and real files shared between a
-walk and an explicit argument.
+walk and an explicit argument. The batch fuzzer varies queue capacity,
+reader and producer counts, repeated paths and file sizes around the
+threshold. It checks that every requested path reaches the output exactly
+once. The two counter fuzzers separately compare counts with complexity
+enabled and disabled.
 
 ```bash
 set -eo pipefail
@@ -79,6 +82,10 @@ go test ./processor -run '^TestFile(JobBatches|ProcessorWorker)$' -count=5
 go test -count=1 ./...
 GORACE=atexit_sleep_ms=0 go test -race -count=1 ./...
 go vet ./processor
+go test ./processor -run '^$' -fuzz '^FuzzFileJobBatches$' -fuzztime=2m -parallel=4
+for target in FuzzSpecialisedCounter FuzzSpecialisedCounterNoComplexity; do
+  go test ./processor -run '^$' -fuzz "^$target$" -fuzztime=3m -parallel=10
+done
 
 tmp=$(mktemp -d)
 echo "$tmp"
