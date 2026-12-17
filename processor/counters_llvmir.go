@@ -401,7 +401,11 @@ func llvmCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 				return i, SCode
 			}
 
-			return i, SString
+			closeAt, state := scanInlineString(content, i, endPoint, floor, llvmQuote, false)
+			if state == SString {
+				return closeAt, state
+			}
+			i = closeAt
 		default:
 			// Reject impossible preceding bytes before calling the full matcher.
 			if llvmAnchorPrev[byteBefore(content, i, floor)]&llvmAnchorBit[curByte] == 0 {
@@ -450,10 +454,11 @@ func countLoopLLVMIR(fileJob *FileJob, bomSkip, endPoint int) bool {
 
 			return lastByte, state
 		default:
-			// SBlank, and SMulticommentBlank which LLVM IR can never be in: the
-			// language has no block comment, so nothing ever opens one and the
-			// three multiline states are unreachable here.
-			return llvmBlankState(content, &tally, index, floor)
+			index, state = llvmBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				return llvmCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
+			return index, state
 		}
 	}
 

@@ -490,11 +490,14 @@ func swiftCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 			// of it and so is not escaped; the state machine cannot reach here
 			// on it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				return i, SString, swiftQuote, false
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil, false
+			closeAt, state := scanInlineString(content, i, endPoint, floor, swiftQuote, false)
+			if state == SString {
+				return closeAt, state, swiftQuote, false
+			}
+			i = closeAt
 		case '#':
 			// A raw string opens whatever is in front of it, the byte the generic
 			// loop tests for an escape being the hash in front of the quote.
@@ -580,8 +583,11 @@ func countLoopSwift(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return index, state
 		default: // SBlank and SMulticommentBlank
 			index, state, quote, raw := swiftBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote, raw = swiftCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote, raw)
-			if state == SMulticomment {
+			if state == SMulticomment || state == SMulticommentCode {
 				commentDepth = 1
 			}
 

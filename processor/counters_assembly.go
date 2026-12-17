@@ -343,7 +343,12 @@ func asmCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 			// it, having started blank, but the check does not depend on that
 			// holding.
 			if quote := asmString(content, i, floor); quote != nil {
-				return i, SString, quote
+				closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+				if state == SString {
+					return closeAt, state, quote
+				}
+				i = closeAt
+				continue
 			}
 
 			return i, SCode, nil
@@ -413,6 +418,9 @@ func countLoopAssembly(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := asmBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = asmCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openString(quote)
 
 			return index, state

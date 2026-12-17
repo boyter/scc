@@ -396,18 +396,15 @@ func tsCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 			// The generic loop tests the byte in front rather than counting the
 			// run of them, so a quote behind a backslash opens nothing and the
 			// line carries on as code.
-			if byteBefore(content, i, floor) != '\\' {
-				switch curByte {
-				case '"':
-					return i, SString, ecmaDoubleQuote
-				case '\'':
-					return i, SString, ecmaSingleQuote
-				}
-
-				return i, SString, ecmaBacktick
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			quote := content[i : i+1]
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		case '?':
 			// Stepped over the same way as the equality family below, so the ?.
 			// in a??.5 is not read as a second check. A step to the end falls
@@ -493,6 +490,9 @@ func countLoopTypeScript(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := tsBlankState(content, &tally, index, endPoint, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = tsCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
 
 			return index, state

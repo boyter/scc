@@ -343,15 +343,15 @@ func javaCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 			// of it and so is not escaped; the state machine cannot reach here
 			// on it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				if curByte == '"' {
-					return i, SString, javaDoubleQuote
-				}
-
-				return i, SString, javaSingleQuote
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			quote := content[i : i+1]
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		default:
 			// The byte in front of the anchor is the first thing
 			// javaComplexityAnchored looks at, and it settles most of the
@@ -423,6 +423,9 @@ func countLoopJava(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := javaBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = javaCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
 
 			return index, state

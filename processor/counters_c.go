@@ -290,11 +290,14 @@ func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int,
 			// on the floor has nothing in front of it and so is not escaped; the
 			// state machine cannot reach here on it, having started blank, but
 			// the check does not depend on that holding.
-			if byteBefore(content, i, floor) != '\\' {
-				return i, SString
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode
+			closeAt, state := scanInlineString(content, i, endPoint, floor, cQuote, false)
+			if state == SString {
+				return closeAt, state
+			}
+			i = closeAt
 		default:
 			// Even after filtering pairs, reject impossible
 			// preceding bytes before calling the full matcher.
@@ -347,7 +350,11 @@ func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 		case SMulticomment, SMulticommentCode:
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
-			return cBlankState(content, &tally, index, floor)
+			index, state = cBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				return cCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
+			return index, state
 		}
 	}
 

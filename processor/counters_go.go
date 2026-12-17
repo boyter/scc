@@ -369,7 +369,12 @@ func goCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 			// on it, having started blank, but the check does not depend on that
 			// holding.
 			if quote, ignoreEscape, opened := goString(content, i, floor); opened {
-				return i, SString, quote, ignoreEscape
+				closeAt, state := scanInlineString(content, i, endPoint, floor, quote, ignoreEscape)
+				if state == SString {
+					return closeAt, state, quote, ignoreEscape
+				}
+				i = closeAt
+				continue
 			}
 
 			return i, SCode, nil, false
@@ -441,6 +446,9 @@ func countLoopGo(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote, raw := goBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote, raw = goCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openString(quote, raw)
 
 			return index, state

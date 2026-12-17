@@ -12,13 +12,17 @@ page cache.
 Start with the suite, then check concurrent first use and fuzz both modes.
 The pair test covers all 65,536 byte pairs per registered language, every
 window offset and the short tail. No external source trees are required
-for those tests.
+for those tests. Both fuzz targets also run every prefix of examples that
+cross from code into a string and back. This puts EOF on either side of
+escapes, closing quotes, CRLF and a NUL. Run the seeds alone with
+`go test -count=1 ./processor -run '^FuzzSpecialisedCounter'`.
 
 ```bash
 set -eo pipefail
 go version
 go test -count=1 ./...
-go test -race -count=1 ./processor -run '^Test(CounterScannerFirstUse|PairScanner|PhpCounterAgreesOnHandWrittenFiles)$'
+GORACE=atexit_sleep_ms=0 go test -race -count=1 ./...
+go vet ./processor
 for target in FuzzSpecialisedCounter FuzzSpecialisedCounterNoComplexity; do
   go test ./processor -run '^$' -fuzz "^$target$" -fuzztime=12s -parallel=4
 done
@@ -56,14 +60,16 @@ to the previous version in both modes to catch any change to those features.
 
 ## Compare two committed revisions
 
-The default baseline predates the pair scanner. Set `base` to a different
-commit to check a later change. Use `5f71d11` to isolate the addition of
-the remaining scanners, lazy initialization and PHP string handling. Use a temporary directory outside the
-corpora. Building both revisions in the same directory also avoids changing
-source paths between builds.
+The default baseline includes the pair scanners and the PHP shortcut.
+It isolates the changes to dispatch and string handling across languages.
+Use `ffa790fc1e75c3f3a2493c7035b545c458c80861` for the original comparison
+or `5f71d11` to include the remaining scanners, lazy initialization and
+PHP string handling. Use a temporary directory outside the corpora. Building both
+revisions in the same directory also avoids changing source paths between
+builds.
 
 ```bash
-base=ffa790fc1e75c3f3a2493c7035b545c458c80861
+base=8d50ef3f312766fb0b1808778218ff53d48c2418
 tmp=$(mktemp -d)
 echo "$tmp"
 for v in before after; do
@@ -105,8 +111,19 @@ for v in before after; do
 done
 ```
 
-For the shorter survey of all 16 scanners, use
-`-test.bench '^BenchmarkCountStats.*CorpusSpecialised$' -test.benchtime=250ms -test.count=3`.
+For a shorter survey of all 16 scanners, alternate builds and collect
+four measurements per counter. Compare the median ns/op in each log.
+A positive saving is 100 × (1 − after / before).
+
+```bash
+for v in before after; do : > "$tmp/$v.micro"; done
+for v in before after after before before after after before; do
+  SCC_DIFF_C_CORPUS="$linux/drivers/net" taskset -c 3 "$tmp/$v.test" \
+    -test.run '^$' -test.bench '^BenchmarkCountStats.*CorpusSpecialised$' \
+    -test.benchmem -test.benchtime=250ms -test.count=1 >> "$tmp/$v.micro"
+done
+```
+
 Benchmark Java on a project such as Openfire 4.4.2, and use `.cc` and `.s`
 files for the C++ and Assembly benchmarks. Samples include up to 400 files
 per language. Record the source revisions and keep the same files for both
@@ -124,7 +141,8 @@ Run 24 pairs in balanced random order after warming each binary twice.
 Each line in the log contains the pair number, build, elapsed seconds,
 user CPU seconds and system CPU seconds. Compare elapsed time within each
 pair. Add user and system time for CPU cost. Repeat with `-c` to exercise
-the original single-byte scanner. Avoid other CPU-intensive work during runs.
+the original single-byte scanner. For 32 or 40 pairs change `{1..12}` to
+`{1..16}` or `{1..20}` respectively. Avoid other CPU-intensive work during runs.
 
 ```bash
 for mode in default off; do
