@@ -1562,6 +1562,28 @@ func pathExcluded(location string, excludePathRegexes []*regexp.Regexp) bool {
 	return false
 }
 
+// atLeastOneWorker keeps a pool size sane. A count of zero, which the flags
+// accept, would start no goroutines at all: nothing would drain the queue, the
+// stage below would see it closed and the run would report a tree of no files
+// and exit successfully. A run that counts nothing and says so quietly is worse
+// than one that is slow, so the floor is one worker.
+func atLeastOneWorker(workers int) int {
+	if workers < 1 {
+		return 1
+	}
+
+	return workers
+}
+
+// A channel send copies the array, so the producer can immediately reuse
+// its buffer. The first nil ends a partial batch. See FILE_JOB_BATCHES.md
+// for the measurements behind the 16-job cap.
+type fileJobBatch [16]*FileJob
+
+// Flush after adding the file that reaches this threshold. A single large
+// file can exceed it and should be handed to a reader immediately.
+const fileJobBatchBytes = 128 << 10
+
 // startFileJobProducer stats what the walker found and turns it into the
 // FileJobs the readers consume, closing fileListQueue once the walk is done and
 // every path has been handled.
@@ -1576,25 +1598,17 @@ func pathExcluded(location string, excludePathRegexes []*regexp.Regexp) bool {
 // away — futex calls drop to about 6,000 and the count runs 1.5x faster.
 //
 // newFileJob is safe to call concurrently; its caches are sync.Maps.
-// atLeastOneWorker keeps a pool size sane. A count of zero, which the flags
-// accept, would start no goroutines at all: nothing would drain the queue, the
-// stage below would see it closed and the run would report a tree of no files
-// and exit successfully. A run that counts nothing and says so quietly is worse
-// than one that is slow, so the floor is one worker.
-func atLeastOneWorker(workers int) int {
-	if workers < 1 {
-		return 1
-	}
-
-	return workers
-}
-
-func startFileJobProducer(potentialFilesQueue chan []*gocodewalker.File, filePaths []string, excludePathRegexes []*regexp.Regexp, fileListQueue chan *FileJob) {
+func startFileJobProducer(potentialFilesQueue chan []*gocodewalker.File, filePaths []string, excludePathRegexes []*regexp.Regexp, fileListQueue chan fileJobBatch) {
 	var wg sync.WaitGroup
 
 	if potentialFilesQueue != nil {
 		for i := 0; i < atLeastOneWorker(FileListJobWorkers); i++ {
 			wg.Go(func() {
+				// Send the first job immediately, then double the target on
+				// each send so short walks can use several readers too.
+				var jobs fileJobBatch
+				var size int64
+				used, limit := 0, 1
 				for fis := range potentialFilesQueue {
 					for _, fi := range fis {
 						if pathExcluded(fi.Location, excludePathRegexes) {
@@ -1616,10 +1630,24 @@ func startFileJobProducer(potentialFilesQueue chan []*gocodewalker.File, filePat
 							continue
 						}
 
-						if fileJob := newFileJobGuessed(fi.Location, fi.Filename, fileInfo, guess); fileJob != nil {
-							fileListQueue <- fileJob
+						job := newFileJobGuessed(fi.Location, fi.Filename, fileInfo, guess)
+						if job == nil {
+							continue
+						}
+
+						jobs[used] = job
+						used++
+						size += job.Bytes
+						if used == limit || size >= fileJobBatchBytes {
+							fileListQueue <- jobs
+							jobs = fileJobBatch{}
+							used, size = 0, 0
+							limit = min(len(jobs), limit*2)
 						}
 					}
+				}
+				if used > 0 {
+					fileListQueue <- jobs
 				}
 			})
 		}
@@ -1633,7 +1661,7 @@ func startFileJobProducer(potentialFilesQueue chan []*gocodewalker.File, filePat
 			}
 
 			if fileJob := newFileJob(f, filepath.Base(f), fileInfo); fileJob != nil {
-				fileListQueue <- fileJob
+				fileListQueue <- fileJobBatch{fileJob}
 			}
 		}
 
@@ -1644,7 +1672,7 @@ func startFileJobProducer(potentialFilesQueue chan []*gocodewalker.File, filePat
 
 // Reads and processes files from input chan in parallel, and sends results to
 // output chan
-func (ctx processorContext) fileProcessorWorker(input chan *FileJob, output chan *FileJob) {
+func (ctx processorContext) fileProcessorWorker(input chan fileJobBatch, output chan *FileJob) {
 	var startTime int64
 	var fileCount int64
 	var gcEnabled int64
@@ -1663,45 +1691,50 @@ func (ctx processorContext) fileProcessorWorker(input chan *FileJob, output chan
 				defer func() { ctx.summary.mergeLocked(totals) }()
 			}
 
-			for job := range input {
-				atomic.CompareAndSwapInt64(&startTime, 0, makeTimestampMilli())
-
-				if IgnoreGenerated && isGeneratedDir(job.Location, GeneratedDirs) {
-					printWarnF("skipping generated file: %s", job.Location)
-					continue
-				}
-
-				loc := job.Location
-				if job.Symlocation != "" {
-					loc = job.Symlocation
-				}
-
-				fileStartTime := makeTimestampNano()
-				content, err := reader.ReadFile(loc, int(job.Bytes))
-				atomic.AddInt64(&fileCount, 1)
-
-				if atomic.LoadInt64(&gcEnabled) == 0 && atomic.LoadInt64(&fileCount) >= int64(GcFileCount) {
-					debug.SetGCPercent(gcPercent)
-					atomic.AddInt64(&gcEnabled, 1)
-					printWarn("read file limit exceeded GC re-enabled")
-				}
-
-				printTraceF("nanoseconds read into memory: %s: %d", job.Location, makeTimestampNano()-fileStartTime)
-
-				if err == nil {
-					job.Content = content
-					if ctx.processFile(job) {
-						if totals != nil {
-							totals.add(job)
-						} else {
-							output <- job
-						}
+			for jobs := range input {
+				for _, job := range jobs {
+					if job == nil {
+						break
 					}
-				} else {
-					printWarnF("error reading: %s %s", job.Location, err)
+
+					atomic.CompareAndSwapInt64(&startTime, 0, makeTimestampMilli())
+
+					if IgnoreGenerated && isGeneratedDir(job.Location, GeneratedDirs) {
+						printWarnF("skipping generated file: %s", job.Location)
+						continue
+					}
+
+					loc := job.Location
+					if job.Symlocation != "" {
+						loc = job.Symlocation
+					}
+
+					fileStartTime := makeTimestampNano()
+					content, err := reader.ReadFile(loc, int(job.Bytes))
+					atomic.AddInt64(&fileCount, 1)
+
+					if atomic.LoadInt64(&gcEnabled) == 0 && atomic.LoadInt64(&fileCount) >= int64(GcFileCount) {
+						debug.SetGCPercent(gcPercent)
+						atomic.AddInt64(&gcEnabled, 1)
+						printWarn("read file limit exceeded GC re-enabled")
+					}
+
+					printTraceF("nanoseconds read into memory: %s: %d", job.Location, makeTimestampNano()-fileStartTime)
+
+					if err == nil {
+						job.Content = content
+						if ctx.processFile(job) {
+							if totals != nil {
+								totals.add(job)
+							} else {
+								output <- job
+							}
+						}
+					} else {
+						printWarnF("error reading: %s %s", job.Location, err)
+					}
 				}
 			}
-
 		})
 	}
 

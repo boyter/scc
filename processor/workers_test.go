@@ -4,9 +4,15 @@ package processor
 
 import (
 	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/boyter/gocodewalker"
 )
 
 func (job *FileJob) SetContent(content string) {
@@ -1944,28 +1950,106 @@ t`)
 	}
 }
 
-func TestFileProcessorWorker(t *testing.T) {
-	inputChan := make(chan *FileJob, 10000)
+func TestFileJobBatches(t *testing.T) {
+	ProcessConstants()
+	saved := FileListJobWorkers
+	FileListJobWorkers = 1 // Make batch boundaries deterministic.
+	t.Cleanup(func() {
+		FileListJobWorkers = saved
+		cleanVisitedPaths()
+	})
 
-	inputChan <- &FileJob{
-		Filename:  "testing.go",
-		Location:  "./",
-		Extension: "go",
-		Content:   []byte("this is some content"),
+	for _, tc := range []struct {
+		name  string
+		sizes []int
+		want  []int
+	}{
+		{"empty", nil, nil},
+		{"ramp and final partial batch", make([]int, 50), []int{1, 2, 4, 8, 16, 16, 3}},
+		{"byte threshold and oversized file", []int{1, 1, 1, fileJobBatchBytes - 1, 1, fileJobBatchBytes + 1, 1}, []int{1, 2, 2, 1, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			paths := make([]string, len(tc.sizes))
+			files := make(chan []*gocodewalker.File, len(paths))
+			for i, size := range tc.sizes {
+				name := fmt.Sprintf("file%d.go", i)
+				paths[i] = filepath.Join(dir, name)
+				if err := os.WriteFile(paths[i], make([]byte, size), 0600); err != nil {
+					t.Fatal(err)
+				}
+				// A producer can combine files from different walker sends.
+				files <- []*gocodewalker.File{{Location: paths[i], Filename: name}}
+			}
+			close(files)
+
+			jobs := make(chan fileJobBatch)
+			startFileJobProducer(files, nil, nil, jobs)
+			var got []int
+			var seen []string
+			for batch := range jobs {
+				count := 0
+				for i, job := range batch {
+					if job != nil {
+						if i != count {
+							t.Errorf("job after nil at position %d", i)
+						}
+						count++
+						seen = append(seen, job.Location)
+					}
+				}
+				got = append(got, count)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("batch sizes %v, want %v", got, tc.want)
+			}
+			if !slices.Equal(seen, paths) {
+				t.Errorf("received paths %v, want %v", seen, paths)
+			}
+		})
 	}
+}
 
-	close(inputChan)
-	outputChan := make(chan *FileJob, 10000)
-
+func TestFileProcessorWorker(t *testing.T) {
+	ProcessConstants()
+	saved := Duplicates
 	Duplicates = true
+	cleanDuplicates()
+	t.Cleanup(func() {
+		Duplicates = saved
+		cleanDuplicates()
+		cleanVisitedPaths()
+	})
 
-	ctx := processorContext{remap: newRemapConfig("", "")}
-	ctx.fileProcessorWorker(inputChan, outputChan)
-
-	for res := range outputChan {
-		if res.Bytes == 0 {
-			t.Error("Expect bytes to have something")
+	dir := t.TempDir()
+	files := make(chan []*gocodewalker.File, 64)
+	want := make(map[string]bool)
+	for i := range cap(files) {
+		name := fmt.Sprintf("file%d.go", i)
+		path := filepath.Join(dir, name)
+		data := fmt.Sprintf("package example\nvar x = %d\n", i)
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
 		}
+		want[path] = true
+		files <- []*gocodewalker.File{{Location: path, Filename: name}}
+	}
+	close(files)
+
+	jobs := make(chan fileJobBatch)
+	out := make(chan *FileJob)
+	// An explicit file also found by the walker must only be counted once.
+	startFileJobProducer(files, []string{filepath.Join(dir, "file0.go")}, nil, jobs)
+	ctx := processorContext{remap: newRemapConfig("", "")}
+	ctx.fileProcessorWorker(jobs, out)
+	for job := range out {
+		if !want[job.Location] || job.Bytes == 0 || job.Code != 2 {
+			t.Errorf("unexpected or repeated job %s with %d bytes and %d code lines", job.Location, job.Bytes, job.Code)
+		}
+		delete(want, job.Location)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing %d files", len(want))
 	}
 }
 

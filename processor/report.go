@@ -484,7 +484,7 @@ func walkAndAggregate(path string) ([]*FileJob, []LanguageSummary, Totals, error
 	ctx := processorContext{remap: newRemapConfig(RemapAll, RemapUnknown)}
 
 	potentialFilesQueue := make(chan []*gocodewalker.File, FileListQueueSize)
-	fileListQueue := make(chan *FileJob, FileListQueueSize)
+	fileListQueue := make(chan fileJobBatch, FileListQueueSize)
 	fileSummaryJobQueue := make(chan *FileJob, FileSummaryJobQueueSize)
 
 	if len(dirPaths) > 0 {

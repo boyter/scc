@@ -339,7 +339,7 @@ Flags:
       --expand-globs                        enable glob expansion on the files or directories
       --file-gc-count int                   number of files to parse before turning the GC on (default 10000)
       --file-list-job-workers int           number of goroutine workers that turn a walked path into a job to be counted (default 32)
-      --file-list-queue-size int            the size of the queue of files found and ready to be read into memory (default 32)
+      --file-list-queue-size int            capacity of each file list queue in batches (up to 16 jobs per reader batch) (default 32)
       --file-process-job-workers int        number of goroutine workers that process files collecting stats (default 32)
       --file-summary-job-queue-size int     the size of the queue used to hold processed file statistics before formatting (default 32)
       --find-root-config                    discover the project .sccconfig by walking up to the repository root instead of using ./.sccconfig

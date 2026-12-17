@@ -350,7 +350,7 @@ func registerFlags(flags *pflag.FlagSet, b *flagBindings) {
 	// Registered with an empty default; the real default is merged back post-parse.
 	flags.StringSliceVar(sliceVar(&processor.PathDenyList), "exclude-dir", []string{}, "directories to exclude (entries are normalised, so ./vendor, vendor/ and vendor// all match vendor)")
 	flags.IntVar(intVar(&processor.GcFileCount), "file-gc-count", 10000, "number of files to parse before turning the GC on")
-	flags.IntVar(intVar(&processor.FileListQueueSize), "file-list-queue-size", runtime.NumCPU(), "the size of the queue of files found and ready to be read into memory")
+	flags.IntVar(intVar(&processor.FileListQueueSize), "file-list-queue-size", runtime.NumCPU(), "capacity of each file list queue in batches (up to 16 jobs per reader batch)")
 	flags.IntVar(intVar(&processor.FileProcessJobWorkers), "file-process-job-workers", runtime.NumCPU(), "number of goroutine workers that process files collecting stats")
 	flags.BoolVar(boolVar(&processor.GenericCounterOnly), "no-per-language-counters", false, "count every language with the generic loop, rather than the scanner written for it, see --list-counters")
 	flags.BoolVar(boolVar(&processor.ListCounters), "list-counters", false, "print the languages that have a scanner of their own and exit")
