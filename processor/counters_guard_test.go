@@ -11,8 +11,8 @@ import (
 
 // The eligibility guard decides whether a counter may answer for a file at all,
 // and until now no test asserted that any one of its seven conditions was
-// honoured. A counter that quietly ran under --duplicates would corrupt the file
-// hash and nothing would have caught it.
+// honoured. Duplicate detection keeps the generic counting path even though
+// processFile now computes the digest separately.
 //
 // Each condition below is turned on, the file is counted with the counters on
 // and with them off, and the two have to agree on everything the flag produces.

@@ -81,10 +81,9 @@ var (
 // specialisedCounterEligible reports whether a counter can answer for this file
 // at all. A counter produces the four line counts, the complexity count and the
 // binary marker and nothing else, so anything that asks for more is left to the
-// generic loop. Each of these is a thing the generic loop does inside its own
-// state functions that no counter replicates:
+// generic loop.
 //
-//	Duplicates            folds every byte it walks past into the file hash
+//	Duplicates            keeps generic counts when comparing duplicate files
 //	Cognitive             carries an indent stack and weights each check by it
 //	Trace                 logs what every line was counted as
 //	NoLarge               truncates the file and frees its content part way
