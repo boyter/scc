@@ -370,18 +370,15 @@ func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor
 			// of it and so is not escaped; the state machine cannot reach here
 			// on it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				switch curByte {
-				case '"':
-					return i, SString, kotlinDoubleQuote
-				case '\'':
-					return i, SString, kotlinSingleQuote
-				}
-
-				return i, SString, kotlinBacktick
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			quote := content[i : i+1]
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		default:
 			// Reject impossible preceding bytes before calling the full matcher.
 			if kotlinAnchorPrev[byteBefore(content, i, floor)]&kotlinAnchorBit[curByte] == 0 {
@@ -462,8 +459,11 @@ func countLoopKotlin(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return index, state
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := kotlinBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = kotlinCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
-			if state == SMulticomment {
+			if state == SMulticomment || state == SMulticommentCode {
 				commentDepth = 1
 			}
 

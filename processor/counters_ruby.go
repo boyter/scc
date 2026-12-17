@@ -425,15 +425,15 @@ func rubyCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 			// of it and so is not escaped; the state machine cannot reach here on
 			// it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				if curByte == '"' {
-					return i, SString, rubyDoubleQuote
-				}
-
-				return i, SString, rubySingleQuote
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			quote := content[i : i+1]
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		default:
 			// Reject impossible preceding bytes before calling the full matcher.
 			if rubyAnchorPrev[byteBefore(content, i, floor)]&rubyAnchorBit[curByte] == 0 {
@@ -499,6 +499,9 @@ func countLoopRuby(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, rubyBlockClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := rubyBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = rubyCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
 
 			return index, state

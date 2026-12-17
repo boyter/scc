@@ -673,17 +673,25 @@ func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 
 			// The plain quote, which the generic loop declines when a backslash
 			// sits in front of it, counting the byte rather than the run.
-			if byteBefore(content, i, floor) != '\\' {
-				return i, SString, rustPlainQuote, false
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil, false
+			closeAt, state := scanInlineString(content, i, endPoint, floor, rustPlainQuote, false)
+			if state == SString {
+				return closeAt, state, rustPlainQuote, false
+			}
+			i = closeAt
 		case '\'':
 			// The byte string of b', which is a quote the language database
 			// does carry, so it opens a string in both loops. The cursor lands
 			// on the quote, which is where prepareString leaves it.
 			if byteBefore(content, i, floor) == 'b' {
-				return i, SString, rustCharQuote, false
+				closeAt, state := scanInlineString(content, i, endPoint, floor, rustCharQuote, false)
+				if state == SString {
+					return closeAt, state, rustCharQuote, false
+				}
+				i = closeAt
+				continue
 			}
 
 			// A character literal, which the database cannot carry. Skipping it
@@ -772,10 +780,13 @@ func countLoopRust(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return index, state
 		default: // SBlank and SMulticommentBlank
 			index, state, quote, isRaw := rustBlankState(content, &tally, index, endPoint, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote, isRaw = rustCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			if quote != nil {
 				endQuote, raw = quote, isRaw
 			}
-			if state == SMulticomment {
+			if state == SMulticomment || state == SMulticommentCode {
 				commentDepth = 1
 			}
 

@@ -393,15 +393,15 @@ func scalaCodeState(content []byte, tally *counterTally, index, endPoint, floor 
 			// of it and so is not escaped; the state machine cannot reach here
 			// on it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				if curByte == '`' {
-					return i, SString, scalaBacktick
-				}
-
-				return i, SString, scalaDoubleQuote
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			quote := content[i : i+1]
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		case '\'':
 			if scalaCharQuoteAt(content, i) {
 				return i + 1, SString, scalaApostrophe
@@ -486,8 +486,11 @@ func countLoopScala(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return index, state
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := scalaBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = scalaCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
-			if state == SMulticomment {
+			if state == SMulticomment || state == SMulticommentCode {
 				commentDepth = 1
 			}
 

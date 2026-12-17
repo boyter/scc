@@ -443,7 +443,16 @@ func csharpCodeState(content []byte, tally *counterTally, index, endPoint, floor
 			// on it, having started blank, but the check does not depend on that
 			// holding.
 			if at, quote, ignoreEscape, opened := csharpString(content, i, floor); opened {
-				return at, SString, quote, ignoreEscape
+				// Verbatim strings double the closing quote and need csharpVerbatimState.
+				if ignoreEscape {
+					return at, SString, quote, true
+				}
+				closeAt, state := scanInlineString(content, at, endPoint, floor, quote, false)
+				if state == SString {
+					return closeAt, state, quote, false
+				}
+				i = closeAt
+				continue
 			}
 
 			return i, SCode, nil, false
@@ -520,6 +529,9 @@ func countLoopCsharp(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote, raw := csharpBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote, raw = csharpCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openString(quote, raw)
 
 			return index, state

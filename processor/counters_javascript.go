@@ -394,18 +394,15 @@ func jsCodeState(content []byte, tally *counterTally, index, endPoint, floor int
 			// of it and so is not escaped; the state machine cannot reach here
 			// on it, having started blank, but the check does not depend on that
 			// holding.
-			if byteBefore(content, i, floor) != '\\' {
-				switch curByte {
-				case '"':
-					return i, SString, ecmaDoubleQuote
-				case '\'':
-					return i, SString, ecmaSingleQuote
-				}
-
-				return i, SString, ecmaBacktick
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil
+			quote := content[i : i+1]
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
+			if state == SString {
+				return closeAt, state, quote
+			}
+			i = closeAt
 		case '?':
 			if length := ecmaPostfixToken(content, i); length != 0 {
 				if ecmaPostfixCounts(content, i) {
@@ -482,6 +479,9 @@ func countLoopJavaScript(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote := jsBlankState(content, &tally, index, endPoint, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote = jsCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			openQuote(quote)
 
 			return index, state

@@ -358,6 +358,16 @@ func isCodeLineState(state counterState) bool {
 	return false
 }
 
+// scanInlineString consumes a string opened in code. Resume scanning code
+// directly on a same-line close. Leave the newline or final byte to the
+// dispatcher, which also owns the opening quote when no body remains.
+func scanInlineString(content []byte, open, endPoint, floor int, quote []byte, ignoreEscape bool) (int, counterState) {
+	if open+1 >= endPoint {
+		return open, SString
+	}
+	return counterStringState(content, open+1, endPoint, floor, quote, ignoreEscape)
+}
+
 // counterStringState runs to the closing quote, which a run of escapes of odd
 // length in front of it does not count as. A raw quote has no escape mechanism
 // at all and passes ignoreEscape, which is what stops a backslash at the end of
@@ -582,9 +592,10 @@ func commentRunsOut(content []byte, index, endPoint int, state counterState, new
 }
 
 // counterStep is the per-language half of a counter. It is handed the byte the
-// scan stopped on and the state it is in, and runs until the state changes or
-// the line ends, returning the last byte it consumed. Everything around it is
-// countLoopShared.
+// scan stopped on and the state it is in. It returns the last byte consumed.
+// After the first token leaves a line in SCode, the same step can scan from
+// the next byte and consume any strings that close on that line. Keep the
+// final byte for countLoopShared, which handles EOF even without a newline.
 type counterStep func(index int, state counterState) (int, counterState)
 
 // countLoopShared is the outer loop every counter runs under. It is the generic
@@ -635,7 +646,11 @@ func countLoopShared(fileJob *FileJob, tally *counterTally, bomSkip, endPoint in
 			tally.Lines++
 
 			switch state {
-			case SCode, SString, SCommentCode, SMulticommentCode:
+			case SCode:
+				// A splice only affects strings and line comments.
+				tally.Code++
+				state = SBlank
+			case SString, SCommentCode, SMulticommentCode:
 				tally.Code++
 				state = resetCounterLineState(content, index, state, splice)
 			case SComment, SMulticomment, SMulticommentBlank:

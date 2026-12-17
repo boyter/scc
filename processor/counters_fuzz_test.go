@@ -52,10 +52,29 @@ func seedFromExamples(f *testing.F) {
 	}
 }
 
+// Exercise the transitions from the first code byte into strings and back.
+// Every prefix also puts EOF on each side of an opener, escape or closer.
+func seedCounterTransitions(f *testing.F) {
+	for _, line := range []string{
+		"x \"a\\\"b\" \"if\"; if (x) {}\r\n",
+		"x\"\"/* outer /* inner */ tail */\n// next\n",
+		"x\"a\\\r\n// b\" + \"c\"\n",
+		"x\"a\"\x00\n",
+		"x`\"//` ? y : z\n",
+		"x=@\"a\"\"b\"; // c\n",
+		"x = r\"\"\"a\nb\"\"\" # c\n",
+	} {
+		for end := 1; end <= len(line); end++ {
+			f.Add([]byte(line[:end]))
+		}
+	}
+}
+
 func FuzzSpecialisedCounter(f *testing.F) {
 	ProcessConstants()
 
 	seedFromExamples(f)
+	seedCounterTransitions(f)
 
 	// The shapes the corpus is unlikely to hold, each of which has broken one
 	// loop or the other at some point.
@@ -216,6 +235,7 @@ func FuzzSpecialisedCounterNoComplexity(f *testing.F) {
 	})
 
 	seedFromExamples(f)
+	seedCounterTransitions(f)
 	f.Add([]byte("if (a) { for (;;) {} }\n// a comment\n"))
 	f.Add([]byte("/* a\n b */ \"a string\"\n"))
 

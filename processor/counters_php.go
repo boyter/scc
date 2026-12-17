@@ -342,10 +342,7 @@ func phpCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 			if curByte == '"' {
 				quote = phpDoubleQuote
 			}
-			if i+1 >= endPoint {
-				return i, SString, quote
-			}
-			closeAt, state := counterStringState(content, i+1, endPoint, floor, quote, false)
+			closeAt, state := scanInlineString(content, i, endPoint, floor, quote, false)
 			if state == SString {
 				return closeAt, state, quote
 			}

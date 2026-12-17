@@ -617,7 +617,11 @@ func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor
 				return at, SCode, nil, false
 			}
 
-			return at, SString, closer, ignoreEscape
+			closeAt, state := scanInlineString(content, at, endPoint, floor, closer, ignoreEscape)
+			if state == SString {
+				return closeAt, state, closer, ignoreEscape
+			}
+			i = closeAt
 		default:
 			// Reject impossible preceding bytes before calling the full matcher.
 			if pythonAnchorPrev[byteBefore(content, i, floor)]&pythonAnchorBit[curByte] == 0 {
@@ -680,6 +684,9 @@ func countLoopPython(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return lastByte, state
 		default: // SBlank and SMulticommentBlank
 			index, state, quote, raw := pythonBlankState(content, &tally, index, endPoint, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote, raw = pythonCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			if quote != nil {
 				endQuote, ignoreEscape = quote, raw
 			}

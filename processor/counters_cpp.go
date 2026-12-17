@@ -389,11 +389,14 @@ func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 
 			// The plain quote, which the generic loop declines when a backslash
 			// sits in front of it, counting the byte rather than the run.
-			if byteBefore(content, i, floor) != '\\' {
-				return i, SString, cppPlainQuote, false
+			if byteBefore(content, i, floor) == '\\' {
+				continue
 			}
-
-			return i, SCode, nil, false
+			closeAt, state := scanInlineString(content, i, endPoint, floor, cppPlainQuote, false)
+			if state == SString {
+				return closeAt, state, cppPlainQuote, false
+			}
+			i = closeAt
 		default:
 			// Reject impossible preceding bytes before calling the full matcher.
 			if cppAnchorPrev[byteBefore(content, i, floor)]&cppAnchorBit[curByte] == 0 {
@@ -459,6 +462,9 @@ func countLoopCpp(fileJob *FileJob, bomSkip, endPoint int) bool {
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
 			index, state, quote, raw := cppBlankState(content, &tally, index, floor)
+			if state == SCode && index+1 < endPoint {
+				index, state, quote, raw = cppCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+			}
 			if quote != nil {
 				endQuote, inRawString = quote, raw
 			}
