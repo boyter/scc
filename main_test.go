@@ -822,7 +822,7 @@ func TestFileGCCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output, "read file limit exceeded GC re-enabled") {
+	if strings.Count(output, "read file limit exceeded GC re-enabled") != 1 {
 		t.Errorf("test file GC count failed, file count: %d, limit: %d", len(files), len(files)-1)
 	}
 

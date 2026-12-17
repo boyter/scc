@@ -67,3 +67,52 @@ func TestExplicitFileLanguageDetection(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectoryPathDeduplication(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(dir, "a.go"), filepath.Join(sub, "b.go")
+	for _, path := range []string{a, b} {
+		if err := os.WriteFile(path, []byte("package p\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"single", []string{dir}, 2},
+		{"repeated", []string{dir, dir}, 2},
+		{"overlap", []string{dir, sub}, 2},
+		{"explicit", []string{dir, b}, 2},
+		{"content", []string{"-d", dir}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"--no-config", "--by-file", "--format", "json"}, tc.args...)
+			out, err := runSCCDir(t, dir, noGlobalConfig, args...)
+			if err != nil {
+				t.Fatalf("scc: %v\n%s", err, out)
+			}
+			var languages []processor.LanguageSummary
+			if err := json.Unmarshal([]byte(out), &languages); err != nil {
+				t.Fatal(err)
+			}
+			if len(languages) != 1 || len(languages[0].Files) != tc.want {
+				t.Fatalf("want %d files, got %s", tc.want, out)
+			}
+			seen := make(map[string]bool)
+			for _, file := range languages[0].Files {
+				path := filepath.Clean(file.Location)
+				if seen[path] || (path != a && path != b) {
+					t.Fatalf("unexpected or repeated file %q", path)
+				}
+				seen[path] = true
+			}
+		})
+	}
+}

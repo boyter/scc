@@ -1365,7 +1365,10 @@ func Process() {
 		}
 	}()
 
-	startFileJobProducer(potentialFilesQueue, filePaths, excludePathRegexes, fileListQueue)
+	// A single directory walk emits each path once. Overlapping roots,
+	// explicit arguments and symlink targets can all repeat a path.
+	uniquePaths := len(dirPaths) == 1 && len(filePaths) == 0 && !IncludeSymLinks
+	produceJobs(potentialFilesQueue, filePaths, excludePathRegexes, fileListQueue, uniquePaths)
 
 	// Where the output is one of the summaries that only ever prints per
 	// language totals, the workers add up their own results and merge once each

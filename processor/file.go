@@ -9,8 +9,7 @@ import (
 	"sync"
 )
 
-// Added as a way to track files per run. Needs to be a sync.Map as it is read
-// and written by every worker.
+// Producers share this set when multiple inputs can name the same path.
 var visitedPaths sync.Map
 
 // A custom version of extracting extensions for a file, case insensitive, and
@@ -150,6 +149,13 @@ func detectForJob(path, name string) (nameGuess, bool) {
 	return nameGuess{language: language, extension: extension, unsupported: unsupported}, true
 }
 
+// One builder per producer. Only the language names are cached here.
+// LoadLanguageFeature still publishes the shared features under its lock.
+type fileJobBuilder struct {
+	uniquePaths bool
+	loaded      map[string]bool
+}
+
 // newFileJob works out what a file is from its name and then finishes it with
 // what the stat says. A caller that has already asked detectForJob calls
 // newFileJobGuessed instead rather than ask twice.
@@ -159,10 +165,11 @@ func newFileJob(path, name string, fileInfo os.FileInfo) *FileJob {
 		return nil
 	}
 
-	return newFileJobGuessed(path, name, fileInfo, guess)
+	var builder fileJobBuilder
+	return builder.newFileJobGuessed(path, name, fileInfo, guess)
 }
 
-func newFileJobGuessed(path, name string, fileInfo os.FileInfo, guess nameGuess) *FileJob {
+func (b *fileJobBuilder) newFileJobGuessed(path, name string, fileInfo os.FileInfo, guess nameGuess) *FileJob {
 	if NoLarge {
 		if fileInfo.Size() >= LargeByteCount {
 			printWarnF("skipping large file due to byte size: %s", path)
@@ -199,23 +206,27 @@ func newFileJobGuessed(path, name string, fileInfo os.FileInfo, guess nameGuess)
 		return nil
 	}
 
-	// This determines the real path
-	realPath := path
-	if symPath != "" {
-		realPath = symPath
-	}
-
-	// Prevent duplicate processing and loops
-	if _, exists := visitedPaths.LoadOrStore(realPath, true); exists {
-		printWarnF("skipping already processed file: %s", realPath)
-		return nil
+	if !b.uniquePaths {
+		realPath := path
+		if symPath != "" {
+			realPath = symPath
+		}
+		if _, exists := visitedPaths.LoadOrStore(realPath, true); exists {
+			printWarnF("skipping already processed file: %s", realPath)
+			return nil
+		}
 	}
 
 	// Unknown carries no language features by design so there is nothing to
 	// load; loading it would also miss the language database entirely.
-	if !guess.unsupported {
+	if isLazy && !guess.unsupported {
 		for _, l := range guess.language {
-			LoadLanguageFeature(l)
+			if !b.loaded[l] {
+				LoadLanguageFeature(l)
+				if b.loaded != nil {
+					b.loaded[l] = true
+				}
+			}
 		}
 	}
 
