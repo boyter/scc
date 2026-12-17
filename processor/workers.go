@@ -582,10 +582,9 @@ func codeState(
 		endPoint--
 	}
 
-	// Two rarely used features want a record of every byte the loop walked over
-	// rather than only the ones it stopped on, so they keep the byte at a time
-	// scan. Neither is on in a normal count.
-	if Duplicates || fileJob.ContentByteType != nil {
+	// Only byte classification needs to visit every byte. processFile hashes
+	// the whole file for duplicate detection after CountStats returns.
+	if fileJob.ContentByteType != nil {
 		return codeStateSlow(fileJob, index, endPoint, currentState, endString, endComments, langFeatures)
 	}
 
@@ -718,9 +717,7 @@ func codeState(
 	return index, currentState, endString, endComments, false
 }
 
-// codeStateSlow is codeState for the two features that need every byte visited:
-// --duplicates, which folds the bytes it walks past into the file hash, and
-// content classification, which records a type for each of them.
+// codeStateSlow records a type for each byte during content classification.
 func codeStateSlow(
 	fileJob *FileJob,
 	index int,

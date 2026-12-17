@@ -190,3 +190,41 @@ for v in before after; do
   GODEBUG=inittrace=1 "$tmp/$v" --version 2>&1 | grep '/processor '
 done
 ```
+
+## Duplicate detection
+
+With `-d` the generic counter can skip ordinary code bytes. Only byte
+classification needs to label each byte. The file digest is computed in
+`processFile` after counting. The fuzzers compare both scans with duplicate
+detection enabled, checking line counts, complexity and the binary flag.
+The CLI and MCP tests exercise hashing and repeated runs.
+
+```bash
+go test -count=1 ./...
+go test -race -count=1 ./...
+go vet ./processor
+for target in FuzzDuplicateCounts FuzzDuplicateCountsNoComplexity; do
+  go test ./processor -run '^$' -fuzz "^$target$" -fuzztime=60s -parallel=6
+done
+```
+
+Use the build loop in [Compare two committed revisions](#compare-two-committed-revisions)
+with `base=8f23f6d5bcd81deda5d84f2c4c14cbaa6c8631e1` and copy
+`processor/duplicates_scan_test.go` into each build in place of the text
+benchmark. Measure counting in memory on up to 400 C files, excluding
+the unchanged file digest.
+
+```bash
+for v in before after after before; do
+  SCC_DIFF_C_CORPUS="$linux/drivers/net" "$tmp/$v.test" -test.run '^$' \
+    -test.bench '^BenchmarkDuplicateCounts$' -test.cpu 1 \
+    -test.count 2 -test.benchtime 300ms >> "$tmp/$v.dup"
+done
+```
+
+Repeat the [paired CLI runs](#measure-the-counters-and-cli-separately)
+with `args=("$linux")` and then `args=(-d "$linux")`. Each loop measures
+both complexity settings. Keep the default runs as controls. Compare
+summary output on every run. For per-file comparisons under `-d`, compare
+the multiset of language, file content digest and all numeric CSV fields.
+The first worker to finish can retain a different path for identical files.
