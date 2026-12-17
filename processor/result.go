@@ -51,7 +51,7 @@ func ProcessResult() ([]LanguageSummary, error) {
 	printDebugF("PathDenyList: %v", PathDenyList)
 
 	potentialFilesQueue := make(chan []*gocodewalker.File, FileListQueueSize)
-	fileListQueue := make(chan *FileJob, FileListQueueSize)
+	fileListQueue := make(chan fileJobBatch, FileListQueueSize)
 	fileSummaryJobQueue := make(chan *FileJob, FileSummaryJobQueueSize)
 
 	fileWalker := gocodewalker.NewParallelFileWalker(dirPaths, nil)

@@ -273,7 +273,7 @@ var FileOutput = ""
 // PathDenyList sets the paths that should be skipped
 var PathDenyList = []string{}
 
-// FileListQueueSize is the queue of files found and ready to be read into memory
+// FileListQueueSize sets the capacity in batches of both the walker and reader queues.
 var FileListQueueSize = runtime.NumCPU()
 
 // FileProcessJobWorkers is the number of workers that process the file collecting stats
@@ -1325,7 +1325,7 @@ func Process() {
 	printDebugF("PathDenyList: %v", PathDenyList)
 
 	potentialFilesQueue := make(chan []*gocodewalker.File, FileListQueueSize) // files that pass the .gitignore checks
-	fileListQueue := make(chan *FileJob, FileListQueueSize)                   // Files ready to be read from disk
+	fileListQueue := make(chan fileJobBatch, FileListQueueSize)               // Files ready to be read from disk
 	fileSummaryJobQueue := make(chan *FileJob, FileSummaryJobQueueSize)       // Files ready to be summarised
 
 	fileWalker := gocodewalker.NewParallelFileWalker(dirPaths, nil)
