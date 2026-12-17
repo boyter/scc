@@ -581,13 +581,18 @@ func pythonBlankState(content []byte, tally *counterTally, index, endPoint, floo
 }
 
 // which is the whole of the distinction Python's comment counting rests on.
-func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
+func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor int, pairs *pairTable, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
 	for i := index; i < endPoint; i++ {
-		at := scan(content, i, endPoint, mask)
+		var at int
+		if pairs == nil {
+			at = scanToStop(content, i, endPoint, mask)
+		} else {
+			at = pairs.scan(content, i, endPoint, mask)
+		}
 		if at < 0 {
 			break
 		}
@@ -648,7 +653,7 @@ func pythonCodeState(content []byte, tally *counterTally, index, endPoint, floor
 // does.
 func countLoopPython(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	scan, mask := pythonScanner.forMode(Complexity)
+	pairs, mask := pythonScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -663,7 +668,7 @@ func countLoopPython(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, raw := pythonCodeState(content, &tally, index, endPoint, floor, scan, mask)
+			index, state, quote, raw := pythonCodeState(content, &tally, index, endPoint, floor, pairs, mask)
 			if quote != nil {
 				endQuote, ignoreEscape = quote, raw
 			}
@@ -683,9 +688,14 @@ func countLoopPython(fileJob *FileJob, bomSkip, endPoint int) bool {
 
 			return lastByte, state
 		default: // SBlank and SMulticommentBlank
-			index, state, quote, raw := pythonBlankState(content, &tally, index, endPoint, floor)
+			state = SCode
+			var quote []byte
+			var raw bool
+			if mask[content[index]] != 0 || content[index] == 'r' || content[index] == 'f' {
+				index, state, quote, raw = pythonBlankState(content, &tally, index, endPoint, floor)
+			}
 			if state == SCode && index+1 < endPoint {
-				index, state, quote, raw = pythonCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+				index, state, quote, raw = pythonCodeState(content, &tally, index+1, endPoint, floor, pairs, mask)
 			}
 			if quote != nil {
 				endQuote, ignoreEscape = quote, raw

@@ -621,7 +621,7 @@ func rustBlankState(content []byte, tally *counterTally, index, endPoint, floor 
 
 // rustCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
+func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor int, pairs *pairTable, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
@@ -638,7 +638,12 @@ func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 	}
 
 	for i := index; i < endPoint; i++ {
-		at := scan(content, i, endPoint, mask)
+		var at int
+		if pairs == nil {
+			at = scanToStop(content, i, endPoint, mask)
+		} else {
+			at = pairs.scan(content, i, endPoint, mask)
+		}
 		if at < 0 {
 			break
 		}
@@ -730,7 +735,7 @@ func rustCodeState(content []byte, tally *counterTally, index, endPoint, floor i
 // does.
 func countLoopRust(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	scan, mask := rustScanner.forMode(Complexity)
+	pairs, mask := rustScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -752,7 +757,7 @@ func countLoopRust(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, isRaw := rustCodeState(content, &tally, index, endPoint, floor, scan, mask)
+			index, state, quote, isRaw := rustCodeState(content, &tally, index, endPoint, floor, pairs, mask)
 			if quote != nil {
 				endQuote, raw = quote, isRaw
 			}
@@ -779,9 +784,14 @@ func countLoopRust(fileJob *FileJob, bomSkip, endPoint int) bool {
 
 			return index, state
 		default: // SBlank and SMulticommentBlank
-			index, state, quote, isRaw := rustBlankState(content, &tally, index, endPoint, floor)
+			state = SCode
+			var quote []byte
+			var isRaw bool
+			if mask[content[index]] != 0 {
+				index, state, quote, isRaw = rustBlankState(content, &tally, index, endPoint, floor)
+			}
 			if state == SCode && index+1 < endPoint {
-				index, state, quote, isRaw = rustCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+				index, state, quote, isRaw = rustCodeState(content, &tally, index+1, endPoint, floor, pairs, mask)
 			}
 			if quote != nil {
 				endQuote, raw = quote, isRaw

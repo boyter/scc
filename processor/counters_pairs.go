@@ -8,15 +8,13 @@ import (
 	"sync"
 )
 
-type stopScanner func(content []byte, i, end int, mask *[256]uint8) int
-
 // counterScanner holds the same tables and spellings used by the conformance
 // tests. C and C++ each share their scanner with their header counter.
 type counterScanner struct {
 	Stop, StopNoComplexity *[256]bool
 	Anchors                map[string]byte
 	once                   sync.Once
-	scan                   stopScanner
+	pairs                  *pairTable
 }
 
 func newCounterScanner(stop, structural *[256]bool, anchors map[string]byte) *counterScanner {
@@ -24,17 +22,17 @@ func newCounterScanner(stop, structural *[256]bool, anchors map[string]byte) *co
 }
 
 // Select once per file. Only languages counted with complexity need a pair
-// table. Publish the bound method once so workers can share it without
-// allocating a method value for each file.
-func (s *counterScanner) forMode(noComplexity bool) (stopScanner, *[256]uint8) {
+// table. A nil table selects the single-byte scanner. The caller can branch
+// directly to either scanner without an indirect call on every stop.
+func (s *counterScanner) forMode(noComplexity bool) (*pairTable, *[256]uint8) {
 	if noComplexity {
-		return scanToStop, stopMask(s.StopNoComplexity)
+		return nil, stopMask(s.StopNoComplexity)
 	}
 	s.once.Do(func() {
 		table := buildPairs(s.StopNoComplexity, s.Anchors)
-		s.scan = table.scan
+		s.pairs = &table
 	})
-	return s.scan, stopMask(s.Stop)
+	return s.pairs, stopMask(s.Stop)
 }
 
 // Keep the whole anchor byte and six bits of its neighbour. Collisions
@@ -78,13 +76,15 @@ func buildPairs(always *[256]bool, anchors map[string]byte) (t pairTable) {
 func (pairs *pairTable) scan(content []byte, i, end int, mask *[256]uint8) int {
 	for i+8 < end {
 		c := content[i : i+9 : i+9]
-		m := uint(pairs[binary.LittleEndian.Uint16(c[0:])&(pairCount-1)]) |
-			uint(pairs[binary.LittleEndian.Uint16(c[1:])&(pairCount-1)])<<1 |
-			uint(pairs[binary.LittleEndian.Uint16(c[2:])&(pairCount-1)])<<2 |
-			uint(pairs[binary.LittleEndian.Uint16(c[3:])&(pairCount-1)])<<3 |
-			uint(pairs[binary.LittleEndian.Uint16(c[4:])&(pairCount-1)])<<4 |
-			uint(pairs[binary.LittleEndian.Uint16(c[5:])&(pairCount-1)])<<5 |
-			uint(pairs[binary.LittleEndian.Uint16(c[6:])&(pairCount-1)])<<6 |
+		// Each lookup returns zero or one, so the shifted bits never carry.
+		// Addition lets the compiler combine a shift and an add on amd64.
+		m := uint(pairs[binary.LittleEndian.Uint16(c[0:])&(pairCount-1)]) +
+			uint(pairs[binary.LittleEndian.Uint16(c[1:])&(pairCount-1)])<<1 +
+			uint(pairs[binary.LittleEndian.Uint16(c[2:])&(pairCount-1)])<<2 +
+			uint(pairs[binary.LittleEndian.Uint16(c[3:])&(pairCount-1)])<<3 +
+			uint(pairs[binary.LittleEndian.Uint16(c[4:])&(pairCount-1)])<<4 +
+			uint(pairs[binary.LittleEndian.Uint16(c[5:])&(pairCount-1)])<<5 +
+			uint(pairs[binary.LittleEndian.Uint16(c[6:])&(pairCount-1)])<<6 +
 			uint(pairs[binary.LittleEndian.Uint16(c[7:])&(pairCount-1)])<<7
 		if m != 0 {
 			return i + bits.TrailingZeros(m)

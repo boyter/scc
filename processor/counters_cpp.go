@@ -347,13 +347,18 @@ func buildCppAnchorPrev() [256]uint8 {
 
 // cppCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte, bool) {
+func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor int, pairs *pairTable, mask *[256]uint8) (int, counterState, []byte, bool) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
 	for i := index; i < endPoint; i++ {
-		at := scan(content, i, endPoint, mask)
+		var at int
+		if pairs == nil {
+			at = scanToStop(content, i, endPoint, mask)
+		} else {
+			at = pairs.scan(content, i, endPoint, mask)
+		}
 		if at < 0 {
 			break
 		}
@@ -423,7 +428,7 @@ func cppCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 // generic loop does.
 func countLoopCpp(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	scan, mask := cppScanner.forMode(Complexity)
+	pairs, mask := cppScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -440,7 +445,7 @@ func countLoopCpp(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote, raw := cppCodeState(content, &tally, index, endPoint, floor, scan, mask)
+			index, state, quote, raw := cppCodeState(content, &tally, index, endPoint, floor, pairs, mask)
 			if quote != nil {
 				endQuote, inRawString = quote, raw
 			}
@@ -461,9 +466,14 @@ func countLoopCpp(fileJob *FileJob, bomSkip, endPoint int) bool {
 		case SMulticomment, SMulticommentCode:
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
-			index, state, quote, raw := cppBlankState(content, &tally, index, floor)
+			state = SCode
+			var quote []byte
+			var raw bool
+			if mask[content[index]] != 0 {
+				index, state, quote, raw = cppBlankState(content, &tally, index, floor)
+			}
 			if state == SCode && index+1 < endPoint {
-				index, state, quote, raw = cppCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+				index, state, quote, raw = cppCodeState(content, &tally, index+1, endPoint, floor, pairs, mask)
 			}
 			if quote != nil {
 				endQuote, inRawString = quote, raw
