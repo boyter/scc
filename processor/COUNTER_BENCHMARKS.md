@@ -271,12 +271,14 @@ scanning the next one at its first nonblank byte. The preceding whitespace
 or newline gives the complexity matcher a word boundary. Blank lines,
 structural bytes and the file tail still go through the shared loop.
 
-`TestCConsecutiveCodeLines` compares the specialised and generic counters
+`TestConsecutiveCodeLines` compares the specialised and generic counters
 for every possible pair of bytes after indentation and for truncated lines.
-It covers C and C Header with complexity on and off.
+It covers all registered counters with complexity on and off. Like the
+fuzz targets, it disables the intentional regex and character literal
+differences from the generic counter.
 
 ```bash
-go test ./processor -count=1 -run '^TestCConsecutiveCodeLines$'
+go test ./processor -count=1 -run '^TestConsecutiveCodeLines$'
 for target in FuzzSpecialisedCounter FuzzSpecialisedCounterNoComplexity; do
   go test ./processor -run '^$' -fuzz "^$target$" -parallel=6 -fuzztime=60s
 done
@@ -303,3 +305,33 @@ on the full Linux tree in each mode. Change `{1..12}` to `{1..24}` for
 Average these savings across pairs. For a 95% interval, resample 48 pairs
 with replacement 10,000 times and take the 2.5th and 97.5th percentiles
 of the resulting means.
+
+## Consecutive lines across the other 15 counters
+
+Use the [build loop](#compare-two-committed-revisions) with
+`base=328d83d7d70b5a562a427084496872605ae29230`. C and C Header already
+stay in code across ordinary lines in this revision. Use C as a control.
+Python still sends initial `r` and `f` to its blank handler for string
+prefixes. TypeScript does the same for `!` and `=` for equality operators.
+The other counters resume at the first nonblank byte unless it can change
+state or is too close to the end of the file.
+
+Run `go test ./processor -run '^TestConsecutiveLineTokens$'` to compare
+indented and unindented complexity tokens with the generic loop. Run both
+fuzz targets from [Check correctness](#check-correctness). With the corpus
+variables set, compare median ns/op per benchmark across four samples per
+binary. Confirm each language has results for both complexity settings.
+
+```bash
+for v in before after; do : > "$tmp/$v.lines"; done
+for v in before after after before after before before after; do
+  "$tmp/$v.test" -test.run '^$' -test.cpu 1 -test.benchtime 120ms \
+    -test.bench '^BenchmarkCountStats.*Corpus(Specialised|NoComplexity|NoComplexitySpecialised)$' \
+    >> "$tmp/$v.lines"
+done
+```
+
+Repeat the [paired CLI runs](#measure-the-counters-and-cli-separately)
+with 48 pairs per mode on mixed sources and 24 pairs on Linux. Check
+sorted per-file CSV separately. Measure full trees as well as in-memory
+counters because startup and traversal can dominate small projects.

@@ -129,3 +129,79 @@ func TestCounterLineStarts(t *testing.T) {
 		}
 	}
 }
+
+// A scanner that stays in code across a newline must still see the
+// first byte of a complexity token, including after indentation.
+func TestConsecutiveLineTokens(t *testing.T) {
+	previous := Complexity
+	t.Cleanup(func() {
+		Complexity = previous
+		ProcessConstants()
+	})
+	for _, off := range []bool{false, true} {
+		Complexity = off
+		ProcessConstants()
+		for _, spec := range counterSpecs() {
+			for token := range spec.Anchors {
+				input := "ordinary\n" + token + "x\n\t " + token + "x\n"
+				fast, generic := countBothWays(t, spec.Language, []byte(input))
+				compareCounts(t, spec.Language, input, fast, generic)
+			}
+		}
+	}
+}
+
+// A newline in code can keep the scanner running. Check every pair of
+// bytes it might resume on, including bytes that must return to SBlank.
+func TestConsecutiveCodeLines(t *testing.T) {
+	// Match the fuzz targets by disabling the intentional differences
+	// from the generic counter for regex and character literals.
+	regex, chars := ecmaRegexLiterals, rustCharLiterals
+	ecmaRegexLiterals, rustCharLiterals = false, false
+	t.Cleanup(func() { ecmaRegexLiterals, rustCharLiterals = regex, chars })
+	previousComplexity, previousCounters := Complexity, SpecialisedCounters
+	t.Cleanup(func() {
+		Complexity, SpecialisedCounters = previousComplexity, previousCounters
+		ProcessConstants()
+	})
+
+	for _, noComplexity := range []bool{false, true} {
+		Complexity = noComplexity
+		ProcessConstants()
+		for _, language := range counterLanguages() {
+			// Avoid registering a cleanup per input in countBothWays.
+			check := func(content string) {
+				fast, generic := FileJob{Language: language}, FileJob{Language: language}
+				fast.SetContent(content)
+				generic.SetContent(content)
+				SpecialisedCounters = true
+				CountStats(&fast)
+				SpecialisedCounters = false
+				CountStats(&generic)
+				if countsDiffer(fast, generic) {
+					t.Logf("noComplexity=%t, input %q", noComplexity, content)
+					compareCounts(t, language, "consecutive code lines", fast, generic)
+				}
+			}
+
+			const prefix = "foo\n \t"
+			buf := []byte(prefix + "XY if (a) /* x */\nwhile (x)\n")
+			for pair := range 1 << 16 {
+				buf[len(prefix)] = byte(pair)
+				buf[len(prefix)+1] = byte(pair >> 8)
+				check(string(buf))
+			}
+
+			// Put EOF on both sides of each transition and inside tokens.
+			for _, line := range []string{
+				"for (i)", "if(x)", "switch(a)", "case 1:", "while (x)", "else{",
+				"|| x", "&& x", "!= x", "== x", "//x\\\nfoo", "/*foo*/", "\x00abc", "\"x\"", "\r\n",
+			} {
+				input := "x\ny\n\t" + line + "\nfoo\n"
+				for end := 0; end <= len(input); end++ {
+					check(input[:end])
+				}
+			}
+		}
+	}
+}
