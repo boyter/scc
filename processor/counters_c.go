@@ -254,13 +254,18 @@ func buildCAnchorPrev() [256]uint8 {
 
 // cCodeState runs to the end of the line or to whatever token takes it out of
 // code.
-func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState) {
+func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int, pairs *pairTable, mask *[256]uint8) (int, counterState) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
 	for i := index; i < endPoint; i++ {
-		at := scan(content, i, endPoint, mask)
+		var at int
+		if pairs == nil {
+			at = scanToStop(content, i, endPoint, mask)
+		} else {
+			at = pairs.scan(content, i, endPoint, mask)
+		}
 		if at < 0 {
 			break
 		}
@@ -325,7 +330,7 @@ func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int,
 // generic loop does.
 func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	scan, mask := cScanner.forMode(Complexity)
+	pairs, mask := cScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -334,7 +339,7 @@ func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			return cCodeState(content, &tally, index, endPoint, floor, scan, mask)
+			return cCodeState(content, &tally, index, endPoint, floor, pairs, mask)
 		case SString:
 			return counterStringState(content, index, endPoint, floor, cQuote, false)
 		case SComment, SCommentCode:
@@ -350,9 +355,12 @@ func countLoopC(fileJob *FileJob, bomSkip, endPoint int) bool {
 		case SMulticomment, SMulticommentCode:
 			return counterCommentState(content, index, endPoint, state, slashStarClose, &tally)
 		default: // SBlank and SMulticommentBlank
-			index, state = cBlankState(content, &tally, index, floor)
+			state = SCode
+			if mask[content[index]] != 0 {
+				index, state = cBlankState(content, &tally, index, floor)
+			}
 			if state == SCode && index+1 < endPoint {
-				return cCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+				return cCodeState(content, &tally, index+1, endPoint, floor, pairs, mask)
 			}
 			return index, state
 		}

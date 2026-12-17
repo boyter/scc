@@ -177,6 +177,41 @@ for mode in default off; do
 done
 ```
 
+## Line starts and direct scanner calls
+
+The first nonblank byte can enter the code state directly when the stop
+table rules out all special handling. Python also checks `r` and `f` for
+string prefixes. TypeScript still consumes equality operators starting
+with `!` or `=` when complexity is disabled. Keep these cases in mind when
+adding a new line-start token.
+
+Each counter branches on the pair table pointer. The choice stays constant
+throughout a file. Keeping the branch at the call site lets Go call both
+scanners directly. Each pair lookup contributes a single bit, so adding the
+shifted results cannot carry. On Go 1.27.1 linux/amd64, the compiler used
+three scaled LEAQ instructions for the first three shifted additions.
+
+Use the [two-revision build loop](#compare-two-committed-revisions) with
+`base=b6b843b31e1a9bafb541404bb4bbba14be5e69cc`. The same corpus benchmarks
+exist on both revisions. Check the line-start results against the generic
+loop, the table entries and the concurrent first use of a scanner.
+
+```bash
+go test ./processor -count=1 -run '^(TestCounterLineStarts|TestPairScanner|TestCounterScannerFirstUse)$'
+for target in FuzzSpecialisedCounter FuzzSpecialisedCounterNoComplexity; do
+  go test ./processor -run '^$' -fuzz "^$target$" -parallel=6 -fuzztime=60s
+done
+go tool objdump -s 'processor.cCodeState$' "$tmp/after" | grep CALL
+go tool objdump -s 'processor.\(\*pairTable\).scan$' "$tmp/after" | grep LEAQ
+```
+
+Use the [counter and CLI procedures](#measure-the-counters-and-cli-separately).
+For the in-memory comparison, use `-test.cpu 1 -test.benchtime=150ms` and
+four samples per build, alternating in the order shown there. The CLI
+comparison used 48 pairs each for Linux and mixed sources, 40 for Go
+sources, and 40 and 36 respectively for Linux and mixed sources with `-c`.
+Check sorted per-file output separately in both modes.
+
 ## Inspect scanner initialization
 
 Each scanner builds its 16 KiB table once, when first used with complexity.

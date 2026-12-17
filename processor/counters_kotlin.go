@@ -329,13 +329,18 @@ func buildKotlinAnchorPrev() [256]uint8 {
 
 // kotlinCodeState runs to the end of the line or to whatever token takes it out
 // of code.
-func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor int, scan stopScanner, mask *[256]uint8) (int, counterState, []byte) {
+func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor int, pairs *pairTable, mask *[256]uint8) (int, counterState, []byte) {
 	if endPoint > len(content) {
 		endPoint--
 	}
 
 	for i := index; i < endPoint; i++ {
-		at := scan(content, i, endPoint, mask)
+		var at int
+		if pairs == nil {
+			at = scanToStop(content, i, endPoint, mask)
+		} else {
+			at = pairs.scan(content, i, endPoint, mask)
+		}
 		if at < 0 {
 			break
 		}
@@ -405,7 +410,7 @@ func kotlinCodeState(content []byte, tally *counterTally, index, endPoint, floor
 // count early, the same way the generic loop does.
 func countLoopKotlin(fileJob *FileJob, bomSkip, endPoint int) bool {
 	content := fileJob.Content
-	scan, mask := kotlinScanner.forMode(Complexity)
+	pairs, mask := kotlinScanner.forMode(Complexity)
 	floor := bomSkip
 	lastByte := int(fileJob.Bytes) - 1
 
@@ -433,7 +438,7 @@ func countLoopKotlin(fileJob *FileJob, bomSkip, endPoint int) bool {
 	step := func(index int, state counterState) (int, counterState) {
 		switch state {
 		case SCode:
-			index, state, quote := kotlinCodeState(content, &tally, index, endPoint, floor, scan, mask)
+			index, state, quote := kotlinCodeState(content, &tally, index, endPoint, floor, pairs, mask)
 			openQuote(quote)
 			if state == SMulticommentCode {
 				commentDepth = 1
@@ -458,9 +463,13 @@ func countLoopKotlin(fileJob *FileJob, bomSkip, endPoint int) bool {
 
 			return index, state
 		default: // SBlank and SMulticommentBlank
-			index, state, quote := kotlinBlankState(content, &tally, index, floor)
+			state = SCode
+			var quote []byte
+			if mask[content[index]] != 0 {
+				index, state, quote = kotlinBlankState(content, &tally, index, floor)
+			}
 			if state == SCode && index+1 < endPoint {
-				index, state, quote = kotlinCodeState(content, &tally, index+1, endPoint, floor, scan, mask)
+				index, state, quote = kotlinCodeState(content, &tally, index+1, endPoint, floor, pairs, mask)
 			}
 			openQuote(quote)
 			if state == SMulticomment || state == SMulticommentCode {
