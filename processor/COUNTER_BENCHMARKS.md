@@ -263,3 +263,43 @@ both complexity settings. Keep the default runs as controls. Compare
 summary output on every run. For per-file comparisons under `-d`, compare
 the multiset of language, file content digest and all numeric CSV fields.
 The first worker to finish can retain a different path for identical files.
+
+## Consecutive C and C Header lines
+
+When a line ends in code, the C scanner can count that line and start
+scanning the next one at its first nonblank byte. The preceding whitespace
+or newline gives the complexity matcher a word boundary. Blank lines,
+structural bytes and the file tail still go through the shared loop.
+
+`TestCConsecutiveCodeLines` compares the specialised and generic counters
+for every possible pair of bytes after indentation and for truncated lines.
+It covers C and C Header with complexity on and off.
+
+```bash
+go test ./processor -count=1 -run '^TestCConsecutiveCodeLines$'
+for target in FuzzSpecialisedCounter FuzzSpecialisedCounterNoComplexity; do
+  go test ./processor -run '^$' -fuzz "^$target$" -parallel=6 -fuzztime=60s
+done
+```
+
+Use the [two-revision build loop](#compare-two-committed-revisions) with
+`base=585b3a91bd07025c399ed1820ae02a8949ed291d`. Set `linux` to a Linux
+source tree (measured at `e53642b87a4f4b03a8d7e5f8507fc3cd0c595ea6`).
+Compare median ns/op across eight samples per build for each benchmark.
+
+```bash
+for v in before after; do : > "$tmp/$v.cbench"; done
+for v in before after after before after before before after; do
+  SCC_DIFF_C_CORPUS="$linux/drivers/net" "$tmp/$v.test" -test.run '^$' \
+    -test.bench '^BenchmarkCountStatsCCorpus(Specialised|NoComplexity)$' \
+    -test.cpu 1 -test.benchtime 250ms -test.count 2 >> "$tmp/$v.cbench"
+done
+```
+
+Repeat the [paired CLI runs](#measure-the-counters-and-cli-separately)
+on the full Linux tree in each mode. Change `{1..12}` to `{1..24}` for
+48 pairs. Check sorted per-file CSV in both modes. For each pair calculate
+100 × (1 − after / before) separately for wall time and total CPU time.
+Average these savings across pairs. For a 95% interval, resample 48 pairs
+with replacement 10,000 times and take the 2.5th and 97.5th percentiles
+of the resulting means.

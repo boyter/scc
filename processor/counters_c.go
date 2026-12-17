@@ -274,7 +274,21 @@ func cCodeState(content []byte, tally *counterTally, index, endPoint, floor int,
 
 		switch curByte {
 		case '\n':
-			return i, SCode
+			// Stay in the scanner across ordinary code lines. A new line
+			// starts at a word boundary, so the anchored checks can scan
+			// from its first byte. Leave structural bytes and the file
+			// tail to the usual blank-state and end-of-file handling.
+			next := i + 1
+			for next < endPoint && isBlankRun[content[next]] {
+				next++
+			}
+			if next+1 >= endPoint || cStopNoComplexity[content[next]] {
+				return i, SCode
+			}
+			tally.Lines++
+			tally.Code++
+			i = next - 1
+			continue
 		case 0:
 			if isBinary(i, curByte) {
 				tally.Binary = true
