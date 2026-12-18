@@ -243,10 +243,9 @@ func bytesIndexNewline(content []byte) int {
 	return bytes.IndexByte(content, '\n')
 }
 
-// skipBlankRun returns the first byte that is not a space, a tab or a carriage
-// return, given an index that is one of those, or endPoint where the run reaches
-// it. That is the byte the loop has something to say about, and it is what the
-// generic loop moves to.
+// skipBlankRun skips spaces, tabs and carriage returns after index. The
+// caller has consumed either the first blank or the preceding newline.
+// Stop at endPoint so the shared loop can handle the last byte.
 //
 // This is tuning 7, and the generic loop has had it for some time while
 // neither counter did: leading indentation is a fifth of the bytes of a Java

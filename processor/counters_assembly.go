@@ -327,7 +327,14 @@ func asmCodeState(content []byte, tally *counterTally, index, endPoint, floor in
 
 		switch curByte {
 		case '\n':
-			return i, SCode, nil
+			next := skipBlankRun(content, i, endPoint)
+			if next+1 >= endPoint || asmStopNoComplexity[content[next]] {
+				return i, SCode, nil
+			}
+			tally.Lines++
+			tally.Code++
+			i = next - 1
+			continue
 		case 0:
 			if isBinary(i, curByte) {
 				tally.Binary = true
