@@ -44,3 +44,48 @@ func TestCountStatsHaskellStrings(t *testing.T) {
 		}
 	}
 }
+
+func TestLiterateHaskell(t *testing.T) {
+	ProcessConstants()
+	for _, tc := range []struct {
+		name                  string
+		input                 string
+		code, comments, blank int64
+	}{
+		{"Bird.lhs", "Notes\n\n> module Bird where\n> bird = 2\n", 2, 1, 1},
+		{"Across.lhs", "Intro\n\n> {-\n\nMore text\n\n> comment -}\n> main=1\n", 1, 6, 1},
+		{"Block.lhs", "Notes\r\n\\begin{code}\r\nmodule Block where\r\nblock = 3\r\n\\end{code}", 2, 3, 0},
+		{"Mixed.LHS", "  > prose\n\n> -- note\n>\n> x = \"{-\"\n> {- nested {- x -} -}\n> y = 2", 2, 3, 2},
+		{"Plain.hs", "module Plain where\nplain = 1\n", 2, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			langs, ext := DetectLanguage(tc.name)
+			if len(langs) != 1 || langs[0] != "Haskell" {
+				t.Fatalf("detected %v, want Haskell", langs)
+			}
+			for _, classify := range []bool{false, true} {
+				job := FileJob{Language: langs[0], Extension: ext, ClassifyContent: classify}
+				job.SetContent(tc.input)
+				CountStats(&job)
+				if job.Code != tc.code || job.Comment != tc.comments || job.Blank != tc.blank || job.Lines != tc.code+tc.comments+tc.blank {
+					t.Errorf("classify=%t: got %d code, %d comments, %d blanks, %d total", classify, job.Code, job.Comment, job.Blank, job.Lines)
+				}
+				if string(job.Content) != tc.input {
+					t.Error("source bytes changed")
+				}
+			}
+		})
+	}
+}
+
+func TestOverriddenHaskellSkipsLiterateRules(t *testing.T) {
+	ProcessConstants()
+	clearOverrideFlag(t, "Haskell")
+	customOverriddenNames["Haskell"] = true
+	job := FileJob{Language: "Haskell", Extension: "lhs"}
+	job.SetContent("plain = 1\n")
+	CountStats(&job)
+	if job.Code != 1 || job.Comment != 0 {
+		t.Fatalf("got %d code, %d comments", job.Code, job.Comment)
+	}
+}

@@ -3705,7 +3705,7 @@
       "wildcard ",
       "do {"
     ],
-    "extensions": ["hs"],
+    "extensions": ["hs", "lhs"],
     "line_comment": ["--"],
     "multi_line": [["{-", "-}"]],
     "nestedmultiline": true,
