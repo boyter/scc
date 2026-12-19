@@ -7188,6 +7188,7 @@ var languageDatabase = map[string]Language{
 		},
 		Extensions: []string{
 			"hs",
+			"lhs",
 		},
 		ExtensionFile: false,
 		MultiLine: [][]string{

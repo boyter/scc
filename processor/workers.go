@@ -1910,6 +1910,27 @@ func (ctx processorContext) unknownRemapLanguage(job *FileJob) bool {
 	return remapped
 }
 
+// In a literate Haskell file only Bird tracks and LaTeX code blocks
+// contain source. Keep the original bytes for callbacks and line lengths.
+func literateHaskellLine(content []byte, inBlock *bool) (prose, bird bool) {
+	line, _, _ := bytes.Cut(content, []byte{'\n'})
+	line = bytes.TrimRight(line, " \t\r")
+	switch {
+	case *inBlock:
+		if !bytes.Equal(line, []byte("\\end{code}")) {
+			return false, false
+		}
+		*inBlock = false
+	case bytes.Equal(line, []byte("\\begin{code}")):
+		*inBlock = true
+	case len(line) == 0:
+		return false, false
+	case line[0] == '>':
+		return false, true
+	}
+	return true, false
+}
+
 // countLoopGeneric walks a file byte by byte for any language, driven by the
 // tries built from its entry in languages.json. It returns false when it ended
 // the count early, which leaves the work after the loop undone.
@@ -1940,6 +1961,9 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 	// the fixed-column handling below is keyed on the built-in language
 	// names, so it stands down for overrides.
 	overridden := customOverriddenNames[fileJob.Language]
+	literate := !overridden && fileJob.Language == "Haskell" && fileJob.Extension == "lhs"
+	inBlock := false
+	var resume int64
 	rpg := !overridden && (fileJob.Language == "RPG" || fileJob.Language == "RPGLE" || fileJob.Language == "SQLRPGLE")
 	cobol := !overridden && fileJob.Language == "COBOL"
 	fixedColumns := cobol || (!overridden && fileJob.Language == "IBM i DDS") || (rpg && (fileJob.Language == "RPG" || !rpgFullyFree(content[bomSkip:])))
@@ -1957,6 +1981,19 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 	for index := bomSkip; index < total; index++ {
 		curByte := content[index]
 		if index == lineStart {
+			if literate {
+				// Prose must not close a comment spanning two code sections.
+				if resume != 0 {
+					currentState, resume = resume, 0
+				}
+				prose, bird := literateHaskellLine(content[index:], &inBlock)
+				if prose {
+					resume = currentState
+					currentState = SComment
+				} else if bird {
+					curByte = ' '
+				}
+			}
 			if cobol {
 				nextFixed, formatChanged = cobolSourceFormat(content[index:])
 			}
@@ -2125,7 +2162,7 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 			if cobol && formatChanged {
 				fixedColumns = nextFixed
 			}
-			if Cognitive || fixedColumns || rpg || cobol {
+			if Cognitive || fixedColumns || rpg || cobol || literate {
 				lineStart = index + 1
 				needIndent = true
 			}
