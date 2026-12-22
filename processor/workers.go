@@ -1389,12 +1389,7 @@ func CountStats(fileJob *FileJob) {
 	}
 
 	endPoint := int(fileJob.Bytes - 1)
-	currentState := SBlank
-	endComments := [][]byte{}
-	endString := []byte{}
 
-	// TODO needs to be set via langFeatures.Quotes[0].IgnoreEscape for the matching feature
-	ignoreEscape := false
 	if fileJob.TrackComplexityLines {
 		fileJob.ComplexityLine = append(fileJob.ComplexityLine, 0)
 		if Cognitive {
@@ -1420,47 +1415,8 @@ func CountStats(fileJob *FileJob) {
 
 	bomSkip := checkBomSkip(fileJob)
 
-	// The main loop lives in its own function so a language with a counter of
-	// its own can stand in for it while everything after it stays shared. It
-	// reports whether it ran to the end of the file: a binary marker, a large
-	// file cut short or a callback asking to stop all end the count there and
-	// the work below is not wanted.
-	if count := counterFor(fileJob); count != nil {
-		if !count(fileJob, bomSkip, endPoint) {
-			return
-		}
-	} else {
-		// Specialised counters have their own tables and never need this lock.
-		LanguageFeaturesMutex.Lock()
-		langFeatures := LanguageFeatures[fileJob.Language]
-		LanguageFeaturesMutex.Unlock()
-
-		if langFeatures.TokenFirst == nil {
-			langFeatures.TokenFirst = emptyTokenFirst
-		}
-		if langFeatures.Complexity == nil {
-			langFeatures.Complexity = &Trie{}
-		}
-		if langFeatures.SingleLineComments == nil {
-			langFeatures.SingleLineComments = &Trie{}
-		}
-		if langFeatures.MultiLineComments == nil {
-			langFeatures.MultiLineComments = &Trie{}
-		}
-		if langFeatures.Strings == nil {
-			langFeatures.Strings = &Trie{}
-		}
-		if langFeatures.Tokens == nil {
-			langFeatures.Tokens = &Trie{}
-		}
-
-		if fileJob.Language != "IBM i DDS" && noTokensAtAll(langFeatures) && specialisedCounterEligible(fileJob) {
-			if !countLoopNoTokens(fileJob, bomSkip, endPoint) {
-				return
-			}
-		} else if !countLoopGeneric(fileJob, langFeatures, bomSkip, endPoint, currentState, endString, endComments, ignoreEscape) {
-			return
-		}
+	if !countLines(fileJob, bomSkip, endPoint) {
+		return
 	}
 
 	if UlocMode {
@@ -1512,6 +1468,52 @@ func CountStats(fileJob *FileJob) {
 			fileJob.CognitiveLine = fileJob.CognitiveLine[:fileJob.Lines]
 		}
 	}
+}
+
+// countLines runs the main loop over a file, which is the counter written for
+// its language where there is one and the generic loop for the rest. It lives
+// in its own function so everything around it in CountStats stays shared, and
+// so a part of a file can be counted the way the whole of it was. It reports
+// whether the loop ran to the end of the file: a binary marker, a large file
+// cut short or a callback asking to stop all end the count there and the work
+// after it is not wanted.
+func countLines(fileJob *FileJob, bomSkip, endPoint int) bool {
+	if count := counterFor(fileJob); count != nil {
+		return count(fileJob, bomSkip, endPoint)
+	}
+
+	// Specialised counters have their own tables and never need this lock.
+	LanguageFeaturesMutex.Lock()
+	langFeatures := LanguageFeatures[fileJob.Language]
+	LanguageFeaturesMutex.Unlock()
+
+	if langFeatures.TokenFirst == nil {
+		langFeatures.TokenFirst = emptyTokenFirst
+	}
+	if langFeatures.Complexity == nil {
+		langFeatures.Complexity = &Trie{}
+	}
+	if langFeatures.SingleLineComments == nil {
+		langFeatures.SingleLineComments = &Trie{}
+	}
+	if langFeatures.MultiLineComments == nil {
+		langFeatures.MultiLineComments = &Trie{}
+	}
+	if langFeatures.Strings == nil {
+		langFeatures.Strings = &Trie{}
+	}
+	if langFeatures.Tokens == nil {
+		langFeatures.Tokens = &Trie{}
+	}
+
+	if fileJob.Language != "IBM i DDS" && noTokensAtAll(langFeatures) && specialisedCounterEligible(fileJob) {
+		return countLoopNoTokens(fileJob, bomSkip, endPoint)
+	}
+
+	// TODO needs to be set via langFeatures.Quotes[0].IgnoreEscape for the matching feature
+	ignoreEscape := false
+
+	return countLoopGeneric(fileJob, langFeatures, bomSkip, endPoint, SBlank, []byte{}, [][]byte{}, ignoreEscape)
 }
 
 func minifiedGeneratedCheck(avgLineByteCount int, fileJob *FileJob) {
