@@ -1236,6 +1236,13 @@ var languageDatabase = map[string]Language{
 			{
 				Start:        "'",
 				End:          "'",
+				IgnoreEscape: true,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
+				Start:        "$'",
+				End:          "'",
 				IgnoreEscape: false,
 				DocString:    false,
 				Delimited:    false,
@@ -1246,10 +1253,12 @@ var languageDatabase = map[string]Language{
 		Escape:          "",
 		CaseInsensitive: false,
 		CommentIsWord:   false,
-		CodeTokens:      []string{},
-		Heredoc:         true,
-		Keywords:        []string{},
-		Heuristics:      []Heuristic{},
+		CodeTokens: []string{
+			"\\$",
+		},
+		Heredoc:    true,
+		Keywords:   []string{},
+		Heuristics: []Heuristic{},
 		FileNames: []string{
 			".bash_login",
 			".bash_logout",
@@ -8575,6 +8584,13 @@ var languageDatabase = map[string]Language{
 			{
 				Start:        "'",
 				End:          "'",
+				IgnoreEscape: true,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
+				Start:        "$'",
+				End:          "'",
 				IgnoreEscape: false,
 				DocString:    false,
 				Delimited:    false,
@@ -8585,10 +8601,12 @@ var languageDatabase = map[string]Language{
 		Escape:          "",
 		CaseInsensitive: false,
 		CommentIsWord:   false,
-		CodeTokens:      []string{},
-		Heredoc:         true,
-		Keywords:        []string{},
-		Heuristics:      []Heuristic{},
+		CodeTokens: []string{
+			"\\$",
+		},
+		Heredoc:    true,
+		Keywords:   []string{},
+		Heuristics: []Heuristic{},
 		FileNames: []string{
 			".kshrc",
 		},
@@ -15228,6 +15246,13 @@ var languageDatabase = map[string]Language{
 			{
 				Start:        "'",
 				End:          "'",
+				IgnoreEscape: true,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
+				Start:        "$'",
+				End:          "'",
 				IgnoreEscape: false,
 				DocString:    false,
 				Delimited:    false,
@@ -15238,10 +15263,12 @@ var languageDatabase = map[string]Language{
 		Escape:          "",
 		CaseInsensitive: false,
 		CommentIsWord:   false,
-		CodeTokens:      []string{},
-		Heredoc:         true,
-		Keywords:        []string{},
-		Heuristics:      []Heuristic{},
+		CodeTokens: []string{
+			"\\$",
+		},
+		Heredoc:    true,
+		Keywords:   []string{},
+		Heuristics: []Heuristic{},
 		FileNames: []string{
 			".tcshrc",
 		},
@@ -18998,6 +19025,13 @@ var languageDatabase = map[string]Language{
 			{
 				Start:        "'",
 				End:          "'",
+				IgnoreEscape: true,
+				DocString:    false,
+				Delimited:    false,
+			},
+			{
+				Start:        "$'",
+				End:          "'",
 				IgnoreEscape: false,
 				DocString:    false,
 				Delimited:    false,
@@ -19008,10 +19042,12 @@ var languageDatabase = map[string]Language{
 		Escape:          "",
 		CaseInsensitive: false,
 		CommentIsWord:   false,
-		CodeTokens:      []string{},
-		Heredoc:         true,
-		Keywords:        []string{},
-		Heuristics:      []Heuristic{},
+		CodeTokens: []string{
+			"\\$",
+		},
+		Heredoc:    true,
+		Keywords:   []string{},
+		Heuristics: []Heuristic{},
 		FileNames: []string{
 			".zshenv",
 			".zlogin",
