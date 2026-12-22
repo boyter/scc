@@ -16,9 +16,12 @@ import (
 // column reads exactly as it does without the flag and the lines that are not
 // tests are Code less Tests.
 //
-// What makes a line a test is the file it is in: most languages keep their
-// tests in files of their own, told apart by a name or a directory, and every
-// line of code in one of those is a test. See testRules.
+// Two things make a line a test. The first is the file it is in: most
+// languages keep their tests in files of their own, told apart by a name or a
+// directory, and every line of code in one of those is a test. The second is
+// the language itself: Rust keeps its unit tests in the file they test, behind
+// an attribute, and those are read out of the file by a scanner written for
+// it. See testRules for the first and inlineTestCounters for the second.
 
 // defaultTestPatterns are the directories that hold tests whatever language is
 // in them, which is why a fixture written in JSON counts along with the code
@@ -338,6 +341,17 @@ func isTestFile(fileJob *FileJob) bool {
 	return false
 }
 
+// inlineTestCounters are the languages that keep tests in the same file as the
+// code they test, each with the scanner that finds them. A scanner returns the
+// lines of code its tests take up.
+//
+// Keyed on the name of the built-in language, so one a custom file replaced
+// is left alone the way its counter is: the scanner knows the syntax of the
+// language scc ships and not what the replacement describes.
+var inlineTestCounters = map[string]func(fileJob *FileJob) int64{
+	"Rust": rustInlineTests,
+}
+
 // countTests fills in fileJob.Tests. Called by CountStats once the lines of the
 // file have been counted, and before anything renames its language.
 func countTests(fileJob *FileJob) {
@@ -348,5 +362,39 @@ func countTests(fileJob *FileJob) {
 
 	if isTestFile(fileJob) {
 		fileJob.Tests = fileJob.Code
+		return
 	}
+
+	if count, ok := inlineTestCounters[fileJob.Language]; ok && !customOverriddenNames[fileJob.Language] {
+		// The regions are counted by the same loop that counted the file, so
+		// they cannot hold more code than it does. The bound is here for the
+		// file that ends inside a string or a comment, where a region read on
+		// its own may see the tail of it differently.
+		fileJob.Tests = min(count(fileJob), fileJob.Code)
+	}
+}
+
+// countRegionCode returns the lines of code in one region of a file, counted
+// by the same loop that counted the file. The region has to start at the
+// start of a line and end at the end of one, and start outside any comment or
+// string, which is what makes its lines count as they did in the file.
+func countRegionCode(fileJob *FileJob, region []byte) int64 {
+	if len(region) == 0 {
+		return 0
+	}
+
+	// A job of its own, so nothing the caller asked of the file, a callback
+	// or a per byte classification, is run a second time over part of it.
+	// The location says what it is, because the loop names it under --trace
+	// and numbers its lines from the start of the region.
+	job := FileJob{
+		Language: fileJob.Language,
+		Filename: fileJob.Filename,
+		Location: fileJob.Location + " (tests)",
+		Content:  region,
+		Bytes:    int64(len(region)),
+	}
+	countLines(&job, 0, len(region)-1)
+
+	return job.Code
 }

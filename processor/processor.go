@@ -82,7 +82,9 @@ var Complexity = false
 var Cognitive = false
 
 // Tests toggles counting how many of the lines of code belong to tests. A file
-// is a test by where it lives and what it is called, see testRules.
+// is a test by where it lives and what it is called, see testRules, and a
+// language that keeps its tests beside the code they test has them read out of
+// the file, see inlineTestCounters.
 var Tests = false
 
 // TestPatterns are the --test-pattern values, each one more path that marks a

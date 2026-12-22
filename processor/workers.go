@@ -1479,10 +1479,10 @@ func CountStats(fileJob *FileJob) {
 // countLines runs the main loop over a file, which is the counter written for
 // its language where there is one and the generic loop for the rest. It lives
 // in its own function so everything around it in CountStats stays shared, and
-// so a part of a file can be counted the way the whole of it was. It reports
-// whether the loop ran to the end of the file: a binary marker, a large file
-// cut short or a callback asking to stop all end the count there and the work
-// after it is not wanted.
+// so a part of a file can be counted the way the whole of it was, which is how
+// the lines of an inline test are found. It reports whether the loop ran to
+// the end of the file: a binary marker, a large file cut short or a callback
+// asking to stop all end the count there and the work after it is not wanted.
 func countLines(fileJob *FileJob, bomSkip, endPoint int) bool {
 	if count := counterFor(fileJob); count != nil {
 		return count(fileJob, bomSkip, endPoint)
