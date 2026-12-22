@@ -568,6 +568,7 @@
     "quotes": []
   },
   "BASH": {
+    "codetokens": ["\\$"],
     "heredoc": true,
     "complexitychecks": [
       "for ",
@@ -599,7 +600,12 @@
       },
       {
         "end": "'",
+        "ignoreEscape": true,
         "start": "'"
+      },
+      {
+        "end": "'",
+        "start": "$'"
       }
     ],
     "shebangs": ["bash"]
@@ -4343,6 +4349,7 @@
     ]
   },
   "Korn Shell": {
+    "codetokens": ["\\$"],
     "heredoc": true,
     "complexitychecks": [
       "for ",
@@ -4368,7 +4375,12 @@
       },
       {
         "end": "'",
+        "ignoreEscape": true,
         "start": "'"
+      },
+      {
+        "end": "'",
+        "start": "$'"
       }
     ],
     "shebangs": ["ksh"]
@@ -7782,6 +7794,7 @@
     ]
   },
   "Shell": {
+    "codetokens": ["\\$"],
     "heredoc": true,
     "complexitychecks": [
       "for ",
@@ -7807,7 +7820,12 @@
       },
       {
         "end": "'",
+        "ignoreEscape": true,
         "start": "'"
+      },
+      {
+        "end": "'",
+        "start": "$'"
       }
     ],
     "shebangs": ["sh"]
@@ -9724,6 +9742,7 @@
     "multi_line": [["/*", "*/"]]
   },
   "Zsh": {
+    "codetokens": ["\\$"],
     "heredoc": true,
     "complexitychecks": [
       "for ",
@@ -9749,7 +9768,12 @@
       },
       {
         "end": "'",
+        "ignoreEscape": true,
         "start": "'"
+      },
+      {
+        "end": "'",
+        "start": "$'"
       }
     ],
     "shebangs": ["zsh"]
