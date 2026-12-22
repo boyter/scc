@@ -5,6 +5,7 @@ package processor
 import (
 	"fmt"
 	"github.com/clipperhouse/uax29/v2/graphemes"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -56,14 +57,118 @@ var tabularWideUlocGlobalFormatBody = "Unique Lines of Code (ULOC) %18d\n"
 var tabularWideFormatBodyPercent = "Percentage %21.1f%% %11.1f%% %9.1f%% %9.1f%% %11.1f%% %9.1f%%\n"
 var tabularWideDrynessFormatBody = "DRYness %% %36.2f\n"
 
+// --tests adds a Tests column to both tables, straight after the Code column
+// it is a part of and as wide as it, which makes the short table 90 columns
+// and the wide one 122, or 133 with Cognitive. The break lines follow, see
+// getTabularShortBreak and getTabularWideBreak.
+//
+// The column is not written into the formats above a second time. Each row
+// format that takes one is listed here with the verb that goes after its code
+// figure, and tabularRow swaps the format and slots the figure in when the
+// flag is on. Without the flag a row is printed by the format it always was.
+const tabularShortTestsWidth = 11
+const tabularWideTestsWidth = 13
+
+type tabularTestsFormat struct {
+	format string
+	// argument is where the tests figure goes among the row's arguments.
+	argument int
+}
+
+var tabularTestsFormats = map[string]tabularTestsFormat{
+	tabularShortFormatHead:                            withTestsColumn(tabularShortFormatHead, "%10s"),
+	tabularShortFormatBody:                            withTestsColumn(tabularShortFormatBody, "%10d"),
+	tabularShortFormatFile:                            withTestsColumn(tabularShortFormatFile, "%10d"),
+	tabularShortPercentLanguageFormatBody:             withTestsColumn(tabularShortPercentLanguageFormatBody, "%9.1f%%"),
+	tabularShortFormatHeadNoComplexity:                withTestsColumn(tabularShortFormatHeadNoComplexity, "%10s"),
+	tabularShortFormatBodyNoComplexity:                withTestsColumn(tabularShortFormatBodyNoComplexity, "%10d"),
+	tabularShortFormatFileNoComplexity:                withTestsColumn(tabularShortFormatFileNoComplexity, "%10d"),
+	tabularShortPercentLanguageFormatBodyNoComplexity: withTestsColumn(tabularShortPercentLanguageFormatBodyNoComplexity, "%9.1f%%"),
+	tabularWideFormatHead:                             withTestsColumn(tabularWideFormatHead, "%12s"),
+	tabularWideFormatBody:                             withTestsColumn(tabularWideFormatBody, "%12d"),
+	tabularWideFormatFile:                             withTestsColumn(tabularWideFormatFile, "%12d"),
+	tabularWideFormatHeadCognitive:                    withTestsColumn(tabularWideFormatHeadCognitive, "%12s"),
+	tabularWideFormatBodyCognitive:                    withTestsColumn(tabularWideFormatBodyCognitive, "%12d"),
+	tabularWideFormatFileCognitive:                    withTestsColumn(tabularWideFormatFileCognitive, "%12d"),
+	tabularWideFormatBodyPercent:                      withTestsColumn(tabularWideFormatBodyPercent, "%11.1f%%"),
+}
+
+// withTestsColumn returns a row format with a column put in after its Code
+// column. Every one of the row formats is a run of columns with a space
+// between them, counted from the right: Code is the last column of a short
+// row without complexity, and has Complexity after it in a short row, then
+// Cognitive where a wide row has it, then Complexity/Lines in every wide row
+// but the percentages.
+func withTestsColumn(format string, verb string) tabularTestsFormat {
+	columns := strings.Split(strings.TrimSuffix(format, "\n"), " ")
+
+	var after int
+	switch format {
+	case tabularShortFormatHeadNoComplexity, tabularShortFormatBodyNoComplexity, tabularShortFormatFileNoComplexity, tabularShortPercentLanguageFormatBodyNoComplexity:
+		after = 0
+	case tabularWideFormatHeadCognitive, tabularWideFormatBodyCognitive, tabularWideFormatFileCognitive:
+		after = 3
+	case tabularWideFormatHead, tabularWideFormatBody, tabularWideFormatFile:
+		after = 2
+	default:
+		after = 1
+	}
+	code := len(columns) - after
+
+	// A column that is not a verb, the word Percentage, takes no argument.
+	argument := 0
+	for _, column := range columns[:code] {
+		if strings.HasPrefix(column, "%") {
+			argument++
+		}
+	}
+
+	columns = slices.Insert(columns, code, verb)
+	return tabularTestsFormat{format: strings.Join(columns, " ") + "\n", argument: argument}
+}
+
+// tabularRow writes one row of a table, with the tests figure in a column of
+// its own after the code figure when --tests is on. A nil printer writes the
+// row as it is, which is what a header wants, and any other groups the digits
+// of its numbers.
+func tabularRow(p *gmessage.Printer, w io.Writer, format string, tests any, args ...any) {
+	if Tests {
+		column := tabularTestsFormats[format]
+		format = column.format
+		args = slices.Insert(args, column.argument, tests)
+	}
+
+	if p == nil {
+		_, _ = fmt.Fprintf(w, format, args...)
+		return
+	}
+	_, _ = p.Fprintf(w, format, args...)
+}
+
+// tabularLightBreak is the dashed line that sets one language apart from the
+// next where each one takes more than a row, as wide as the table it is in.
+func tabularLightBreak(wide bool) string {
+	switch {
+	case !Tests && wide:
+		return tabularWideBreakCi
+	case !Tests:
+		return tabularShortBreakCi
+	case wide && Cognitive:
+		return strings.Repeat("-", 120+tabularWideTestsWidth) + "\n"
+	case wide:
+		return strings.Repeat("-", 109+tabularWideTestsWidth) + "\n"
+	}
+	return strings.Repeat("-", 79+tabularShortTestsWidth) + "\n"
+}
+
 func fileSummarizeLong(input chan *FileJob) string {
 	str := &strings.Builder{}
 
 	str.WriteString(getTabularWideBreak())
 	if Cognitive {
-		_, _ = fmt.Fprintf(str, tabularWideFormatHeadCognitive, "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity", "Cognitive", "Complexity/Lines")
+		tabularRow(nil, str, tabularWideFormatHeadCognitive, "Tests", "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity", "Cognitive", "Complexity/Lines")
 	} else {
-		_, _ = fmt.Fprintf(str, tabularWideFormatHead, "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity", "Complexity/Lines")
+		tabularRow(nil, str, tabularWideFormatHead, "Tests", "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity", "Complexity/Lines")
 	}
 
 	if !Files {
@@ -76,6 +181,7 @@ func fileSummarizeLong(input chan *FileJob) string {
 	sumFiles := totals.sumFiles
 	sumLines := totals.sumLines
 	sumCode := totals.sumCode
+	sumTests := totals.sumTests
 	sumComment := totals.sumComment
 	sumBlank := totals.sumBlank
 	sumComplexity := totals.sumComplexity
@@ -101,14 +207,15 @@ func fileSummarizeLong(input chan *FileJob) string {
 		}
 
 		if Cognitive {
-			_, _ = p.Fprintf(str, tabularWideFormatBodyCognitive, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code, summary.Complexity, summary.Cognitive, summaryWeightedComplexity)
+			tabularRow(p, str, tabularWideFormatBodyCognitive, summary.Tests, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code, summary.Complexity, summary.Cognitive, summaryWeightedComplexity)
 		} else {
-			_, _ = p.Fprintf(str, tabularWideFormatBody, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code, summary.Complexity, summaryWeightedComplexity)
+			tabularRow(p, str, tabularWideFormatBody, summary.Tests, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code, summary.Complexity, summaryWeightedComplexity)
 		}
 
 		if Percent {
-			_, _ = p.Fprintf(str,
+			tabularRow(p, str,
 				tabularWideFormatBodyPercent,
+				pct(summary.Tests, sumTests),
 				pct(summary.Count, sumFiles),
 				pct(summary.Lines, sumLines),
 				pct(summary.Blank, sumBlank),
@@ -119,7 +226,7 @@ func fileSummarizeLong(input chan *FileJob) string {
 
 			if !UlocMode {
 				if !Files && summary.Name != language[len(language)-1].Name {
-					str.WriteString(tabularWideBreakCi)
+					str.WriteString(tabularLightBreak(true))
 				}
 			}
 		}
@@ -131,7 +238,7 @@ func fileSummarizeLong(input chan *FileJob) string {
 		if UlocMode {
 			_, _ = p.Fprintf(str, tabularWideUlocLanguageFormatBody, len(ulocLanguageCount[summary.Name]))
 			if !Files && summary.Name != language[len(language)-1].Name {
-				str.WriteString(tabularWideBreakCi)
+				str.WriteString(tabularLightBreak(true))
 			}
 		}
 
@@ -144,9 +251,9 @@ func fileSummarizeLong(input chan *FileJob) string {
 				tmp = unicodeAwareRightPad(tmp, 33)
 
 				if Cognitive {
-					_, _ = p.Fprintf(str, tabularWideFormatFileCognitive, tmp, res.Lines, res.Blank, res.Comment, res.Code, res.Complexity, res.Cognitive, res.WeightedComplexity)
+					tabularRow(p, str, tabularWideFormatFileCognitive, res.Tests, tmp, res.Lines, res.Blank, res.Comment, res.Code, res.Complexity, res.Cognitive, res.WeightedComplexity)
 				} else {
-					_, _ = p.Fprintf(str, tabularWideFormatFile, tmp, res.Lines, res.Blank, res.Comment, res.Code, res.Complexity, res.WeightedComplexity)
+					tabularRow(p, str, tabularWideFormatFile, res.Tests, tmp, res.Lines, res.Blank, res.Comment, res.Code, res.Complexity, res.WeightedComplexity)
 				}
 			}
 		}
@@ -161,9 +268,9 @@ func fileSummarizeLong(input chan *FileJob) string {
 
 	str.WriteString(getTabularWideBreak())
 	if Cognitive {
-		_, _ = p.Fprintf(str, tabularWideFormatBodyCognitive, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode, sumComplexity, sumCognitive, totalWeightedComplexity)
+		tabularRow(p, str, tabularWideFormatBodyCognitive, sumTests, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode, sumComplexity, sumCognitive, totalWeightedComplexity)
 	} else {
-		_, _ = p.Fprintf(str, tabularWideFormatBody, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode, sumComplexity, totalWeightedComplexity)
+		tabularRow(p, str, tabularWideFormatBody, sumTests, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode, sumComplexity, totalWeightedComplexity)
 	}
 	str.WriteString(getTabularWideBreak())
 
@@ -274,9 +381,9 @@ func fileSummarizeShort(input chan *FileJob) string {
 
 	str.WriteString(getTabularShortBreak())
 	if !Complexity {
-		_, _ = fmt.Fprintf(str, tabularShortFormatHead, "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity")
+		tabularRow(nil, str, tabularShortFormatHead, "Tests", "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity")
 	} else {
-		_, _ = fmt.Fprintf(str, tabularShortFormatHeadNoComplexity, "Language", "Files", "Lines", "Blanks", "Comments", "Code")
+		tabularRow(nil, str, tabularShortFormatHeadNoComplexity, "Tests", "Language", "Files", "Lines", "Blanks", "Comments", "Code")
 	}
 
 	if !Files {
@@ -289,6 +396,7 @@ func fileSummarizeShort(input chan *FileJob) string {
 	sumFiles := totals.sumFiles
 	sumLines := totals.sumLines
 	sumCode := totals.sumCode
+	sumTests := totals.sumTests
 	sumComment := totals.sumComment
 	sumBlank := totals.sumBlank
 	sumComplexity := totals.sumComplexity
@@ -308,15 +416,16 @@ func fileSummarizeShort(input chan *FileJob) string {
 		trimmedName = trimNameShort(summary, trimmedName)
 
 		if !Complexity {
-			_, _ = p.Fprintf(str, tabularShortFormatBody, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code, activeComplexity(summary.Complexity, summary.Cognitive))
+			tabularRow(p, str, tabularShortFormatBody, summary.Tests, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code, activeComplexity(summary.Complexity, summary.Cognitive))
 		} else {
-			_, _ = p.Fprintf(str, tabularShortFormatBodyNoComplexity, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code)
+			tabularRow(p, str, tabularShortFormatBodyNoComplexity, summary.Tests, trimmedName, summary.Count, summary.Lines, summary.Blank, summary.Comment, summary.Code)
 		}
 
 		if Percent {
 			if !Complexity {
-				_, _ = p.Fprintf(str,
+				tabularRow(p, str,
 					tabularShortPercentLanguageFormatBody,
+					pct(summary.Tests, sumTests),
 					pct(summary.Count, sumFiles),
 					pct(summary.Lines, sumLines),
 					pct(summary.Blank, sumBlank),
@@ -325,8 +434,9 @@ func fileSummarizeShort(input chan *FileJob) string {
 					pct(activeComplexity(summary.Complexity, summary.Cognitive), activeComplexity(sumComplexity, sumCognitive)),
 				)
 			} else {
-				_, _ = p.Fprintf(str,
+				tabularRow(p, str,
 					tabularShortPercentLanguageFormatBodyNoComplexity,
+					pct(summary.Tests, sumTests),
 					pct(summary.Count, sumFiles),
 					pct(summary.Lines, sumLines),
 					pct(summary.Blank, sumBlank),
@@ -357,10 +467,10 @@ func fileSummarizeShort(input chan *FileJob) string {
 
 				if !Complexity {
 					tmp = unicodeAwareRightPad(tmp, 27)
-					_, _ = p.Fprintf(str, tabularShortFormatFile, tmp, res.Lines, res.Blank, res.Comment, res.Code, activeComplexity(res.Complexity, res.Cognitive))
+					tabularRow(p, str, tabularShortFormatFile, res.Tests, tmp, res.Lines, res.Blank, res.Comment, res.Code, activeComplexity(res.Complexity, res.Cognitive))
 				} else {
 					tmp = unicodeAwareRightPad(tmp, 34)
-					_, _ = p.Fprintf(str, tabularShortFormatFileNoComplexity, tmp, res.Lines, res.Blank, res.Comment, res.Code)
+					tabularRow(p, str, tabularShortFormatFileNoComplexity, res.Tests, tmp, res.Lines, res.Blank, res.Comment, res.Code)
 				}
 			}
 		}
@@ -377,7 +487,7 @@ func fileSummarizeShort(input chan *FileJob) string {
 
 		if addBreak {
 			if !Files && summary.Name != language[len(language)-1].Name {
-				str.WriteString(tabularShortBreakCi)
+				str.WriteString(tabularLightBreak(false))
 			}
 		}
 	}
@@ -386,9 +496,9 @@ func fileSummarizeShort(input chan *FileJob) string {
 
 	str.WriteString(getTabularShortBreak())
 	if !Complexity {
-		_, _ = p.Fprintf(str, tabularShortFormatBody, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode, activeComplexity(sumComplexity, sumCognitive))
+		tabularRow(p, str, tabularShortFormatBody, sumTests, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode, activeComplexity(sumComplexity, sumCognitive))
 	} else {
-		_, _ = p.Fprintf(str, tabularShortFormatBodyNoComplexity, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode)
+		tabularRow(p, str, tabularShortFormatBodyNoComplexity, sumTests, "Total", sumFiles, sumLines, sumBlank, sumComment, sumCode)
 	}
 	str.WriteString(getTabularShortBreak())
 

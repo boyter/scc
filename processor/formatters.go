@@ -20,6 +20,16 @@ var tabularWideBreakCi = "------------------------------------------------------
 var tabularWideBreakCognitive = strings.Repeat("─", 120) + "\n"
 var tabularWideBreakCiCognitive = strings.Repeat("-", 120) + "\n"
 
+// tabularBreak returns the break for a table of the given width, which is what
+// the tables with a Tests column in them are drawn with. That column makes the
+// short table 90 wide and the wide one 122, or 133 with Cognitive beside it.
+func tabularBreak(width int) string {
+	if Ci {
+		return strings.Repeat("-", width) + "\n"
+	}
+	return strings.Repeat("─", width) + "\n"
+}
+
 // activeComplexity returns the complexity magnitude to display and sort by: the
 // nesting-weighted Cognitive value when --cognitive is active, otherwise the
 // cyclomatic Complexity. The default tabular "Complexity" column and the
@@ -55,6 +65,10 @@ func sortSummaryFiles(summary *LanguageSummary) {
 		slices.SortFunc(summary.Files, func(a, b *FileJob) int {
 			return cmp.Compare(b.Comment, a.Comment)
 		})
+	case "test", "tests":
+		slices.SortFunc(summary.Files, func(a, b *FileJob) int {
+			return cmp.Compare(b.Tests, a.Tests)
+		})
 	case "complexity", "complexitys", "comp":
 		slices.SortFunc(summary.Files, func(a, b *FileJob) int {
 			return cmp.Compare(activeComplexity(b.Complexity, b.Cognitive), activeComplexity(a.Complexity, a.Cognitive))
@@ -75,6 +89,10 @@ func getTabularShortBreak() string {
 		return ""
 	}
 
+	if Tests {
+		return tabularBreak(79 + tabularShortTestsWidth)
+	}
+
 	if Ci {
 		return tabularShortBreakCi
 	}
@@ -85,6 +103,13 @@ func getTabularShortBreak() string {
 func getTabularWideBreak() string {
 	if HBorder {
 		return ""
+	}
+
+	if Tests {
+		if Cognitive {
+			return tabularBreak(120 + tabularWideTestsWidth)
+		}
+		return tabularBreak(109 + tabularWideTestsWidth)
 	}
 
 	if Ci {
@@ -261,6 +286,7 @@ func aggregateLanguageSummary(input chan *FileJob) []LanguageSummary {
 				Name:       res.Language,
 				Lines:      res.Lines,
 				Code:       res.Code,
+				Tests:      res.Tests,
 				Comment:    res.Comment,
 				Blank:      res.Blank,
 				Complexity: res.Complexity,
@@ -281,6 +307,7 @@ func aggregateLanguageSummary(input chan *FileJob) []LanguageSummary {
 				Name:       res.Language,
 				Lines:      tmp.Lines + res.Lines,
 				Code:       tmp.Code + res.Code,
+				Tests:      tmp.Tests + res.Tests,
 				Comment:    tmp.Comment + res.Comment,
 				Blank:      tmp.Blank + res.Blank,
 				Complexity: tmp.Complexity + res.Complexity,
@@ -336,6 +363,13 @@ func sortLanguageSummary(language []LanguageSummary) []LanguageSummary {
 	case "comment", "comments":
 		slices.SortFunc(language, func(a, b LanguageSummary) int {
 			if order := cmp.Compare(b.Comment, a.Comment); order != 0 {
+				return order
+			}
+			return strings.Compare(a.Name, b.Name)
+		})
+	case "test", "tests":
+		slices.SortFunc(language, func(a, b LanguageSummary) int {
+			if order := cmp.Compare(b.Tests, a.Tests); order != 0 {
 				return order
 			}
 			return strings.Compare(a.Name, b.Name)
