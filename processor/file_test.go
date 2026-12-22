@@ -434,6 +434,48 @@ func TestNewFileJobDuplicateCounting(t *testing.T) {
 	}
 }
 
+func TestNewFileJobSizeSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("skipping symlink test on Windows due to privilege requirements")
+	}
+	ProcessConstants()
+	cleanVisitedPaths()
+	IncludeSymLinks = true
+	NoLarge = true
+	LargeByteCount = 10
+	defer func() {
+		IncludeSymLinks = false
+		NoLarge = false
+		LargeByteCount = 1000000
+	}()
+
+	// on some systems like macOS, t.TempDir is also a symlink
+	dir, _ := filepath.EvalSymlinks(t.TempDir())
+	target := filepath.Join(dir, "big.go")
+	if err := os.WriteFile(target, []byte("package main // larger than the limit\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	// The link's own size is the length of its target path, so a name that is
+	// short enough slips under the limit even though the file it points to is not.
+	link := filepath.Join(dir, "l")
+	if err := os.Symlink("big.go", link); err != nil {
+		t.Fatalf("Failed to create link file: %s", err)
+	}
+	fi, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi.Size() >= LargeByteCount {
+		t.Fatalf("test needs a link smaller than the limit, got %d", fi.Size())
+	}
+
+	job := newFileJob(link, "l.go", fi)
+	if job != nil {
+		t.Errorf("Expected nil for symlink to a file over the byte limit, got %d bytes", job.Bytes)
+	}
+}
+
 func TestDetectForJobExtensionFilters(t *testing.T) {
 	ProcessConstants()
 	defer func() {

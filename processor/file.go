@@ -170,13 +170,6 @@ func newFileJob(path, name string, fileInfo os.FileInfo) *FileJob {
 }
 
 func (b *fileJobBuilder) newFileJobGuessed(path, name string, fileInfo os.FileInfo, guess nameGuess) *FileJob {
-	if NoLarge {
-		if fileInfo.Size() >= LargeByteCount {
-			printWarnF("skipping large file due to byte size: %s", path)
-			return nil
-		}
-	}
-
 	var symPath = ""
 	// Check if the file is a symlink and if we want to count those then work out its path and rejig
 	// everything so we can count the real file to ensure the counts are correct
@@ -204,6 +197,15 @@ func (b *fileJobBuilder) newFileJobGuessed(path, name string, fileInfo os.FileIn
 	if !fileInfo.Mode().IsRegular() {
 		printWarnF("skipping non-regular file: %s", path)
 		return nil
+	}
+
+	// Checked after a symlink is resolved, because the size of the link itself
+	// is only the length of its target path.
+	if NoLarge {
+		if fileInfo.Size() >= LargeByteCount {
+			printWarnF("skipping large file due to byte size: %s", path)
+			return nil
+		}
 	}
 
 	if !b.uniquePaths {
