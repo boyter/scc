@@ -128,6 +128,12 @@ type Language struct {
 	// body runs to a line holding nothing but the word named after the <<,
 	// which no fixed closer could hold, so it is read out of the file.
 	Heredoc bool `json:"heredoc"`
+	// TestFiles are the paths this language keeps its tests under, which
+	// --tests reads to tell a test file from the code it tests. An entry is a
+	// glob matched against the name of the file, *_test.go for Go, or with a
+	// trailing slash against the name of a directory anywhere above it,
+	// spec/ for Ruby.
+	TestFiles []string `json:"testfiles"`
 }
 
 // LanguageFeature is a struct which represents the conversion from Language into what is used for matching
