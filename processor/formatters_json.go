@@ -31,9 +31,7 @@ func addLanguagePercentages(language []LanguageSummary) {
 		language[i].FilePercent = percent(language[i].Count, sumFiles)
 		language[i].LinePercent = percent(language[i].Lines, sumLines)
 		language[i].CodePercent = percent(language[i].Code, sumCode)
-		if Tests {
-			language[i].TestPercent = percent(language[i].Tests, sumTests)
-		}
+		language[i].TestPercent = percent(language[i].Tests, sumTests)
 		language[i].CommentPercent = percent(language[i].Comment, sumComment)
 		language[i].BlankPercent = percent(language[i].Blank, sumBlank)
 		language[i].ComplexityPercent = percent(language[i].Complexity, sumComplexity)

@@ -201,7 +201,7 @@ type FileJob struct {
 	Bytes                int64
 	Lines                int64
 	Code                 int64
-	Tests                int64 // lines of Code that belong to tests; counted and emitted as JSON only while the Tests global is on
+	Tests                int64
 	Comment              int64
 	Blank                int64
 	Complexity           int64
@@ -290,7 +290,7 @@ type LanguageSummary struct {
 	CodeBytes          int64
 	Lines              int64
 	Code               int64
-	Tests              int64 // lines of Code that belong to tests; JSON emission is gated on the Tests global via MarshalJSON
+	Tests              int64
 	Comment            int64
 	Blank              int64
 	Complexity         int64

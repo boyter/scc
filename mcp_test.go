@@ -346,47 +346,47 @@ func TestMcpAnalyzeCognitiveNoLeak(t *testing.T) {
 
 // TestMcpAnalyzeTests verifies that tests=true reports the lines of tests at
 // the per-language, per-file and totals levels, and that without it the field
-// is left out rather than reported as a zero that would read as "no tests".
+// is zero everywhere, the same way cognitive is.
 func TestMcpAnalyzeTests(t *testing.T) {
 	dir := writeTestsFixture(t)
 
 	resp := callAnalyze(t, dir, map[string]any{"tests": true, "by_file": true})
 
-	if resp.Totals.Tests == nil || *resp.Totals.Tests != 15 {
-		t.Fatalf("expected 15 lines of tests in total, got %v", resp.Totals.Tests)
+	if resp.Totals.Tests != 15 {
+		t.Fatalf("expected 15 lines of tests in total, got %d", resp.Totals.Tests)
+	}
+	if resp.TotalTests != resp.Totals.Tests {
+		t.Fatalf("totalTests is %d, the totals say %d", resp.TotalTests, resp.Totals.Tests)
 	}
 	want := map[string]int64{"Go": 5, "JavaScript": 2, "Rust": 8}
 	for _, l := range resp.Languages {
-		if l.Tests == nil || *l.Tests != want[l.Name] {
-			t.Errorf("language %s: tests = %v, want %d", l.Name, l.Tests, want[l.Name])
+		if l.Tests != want[l.Name] {
+			t.Errorf("language %s: tests = %d, want %d", l.Name, l.Tests, want[l.Name])
 		}
 		var files int64
 		for _, f := range l.FileList {
-			if f.Tests == nil {
-				t.Fatalf("file %s has no tests field", f.Filename)
+			if f.Tests > f.Code {
+				t.Errorf("file %s: tests %d is more than code %d", f.Filename, f.Tests, f.Code)
 			}
-			if *f.Tests > f.Code {
-				t.Errorf("file %s: tests %d is more than code %d", f.Filename, *f.Tests, f.Code)
-			}
-			files += *f.Tests
+			files += f.Tests
 		}
-		if l.Tests != nil && files != *l.Tests {
-			t.Errorf("language %s: files add up to %d tests, language says %d", l.Name, files, *l.Tests)
+		if files != l.Tests {
+			t.Errorf("language %s: files add up to %d tests, language says %d", l.Name, files, l.Tests)
 		}
 	}
 
 	// Off again on the next call, with nothing left behind by the last one.
 	resp = callAnalyze(t, dir, map[string]any{"by_file": true})
-	if resp.Totals.Tests != nil {
-		t.Fatalf("expected no tests total when not requested, got %d", *resp.Totals.Tests)
+	if resp.Totals.Tests != 0 {
+		t.Fatalf("expected zero tests total when not requested, got %d", resp.Totals.Tests)
 	}
 	for _, l := range resp.Languages {
-		if l.Tests != nil {
-			t.Errorf("language %s reports tests when not requested", l.Name)
+		if l.Tests != 0 {
+			t.Errorf("expected zero tests for language %s, got %d", l.Name, l.Tests)
 		}
 		for _, f := range l.FileList {
-			if f.Tests != nil {
-				t.Errorf("file %s reports tests when not requested", f.Filename)
+			if f.Tests != 0 {
+				t.Errorf("expected zero tests for file %s, got %d", f.Filename, f.Tests)
 			}
 		}
 	}

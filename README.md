@@ -1182,8 +1182,9 @@ on by itself. A pattern is a glob matched against the file name, or with a trail
 
 The figure is in the `tabular`, `wide`, `json`, `json2`, `csv`, `csv-stream`, `html`, `html-table`, `sql`, `sql-insert`
 and `openmetrics` outputs, per file with `--by-file`, and only ever with the flag, so nothing changes for a script that
-does not ask for it. In CSV and SQL it is the last column. `--sort tests` orders by it, and `--percent` gives each
-language's share of all the tests.
+does not ask for it. In CSV and SQL it is the last column. `--sort tests` orders by it. With `--percent` the JSON also
+has a `TestPercent`, each language's share of all the tests; like the other percentages it is there whenever `--percent`
+is, and is `0` without `--tests`.
 
 The detection is by convention: it finds tests that are laid out the way tests usually are, and does not run or parse
 them. A file that is only named like a test, a console command called `WebhookTest.php`, is counted as one, and inline
@@ -1824,11 +1825,11 @@ The MCP server exposes three tools:
 | `no_duplicates` | boolean | no | Remove duplicate files from stats. |
 | `no_min_gen` | boolean | no | Ignore minified or generated files. |
 | `cognitive` | boolean | no | Also compute nesting-weighted cognitive complexity. Off by default, in which case the `cognitive` field is `0`. |
-| `tests` | boolean | no | Also count the lines of code that belong to tests, see [Lines of Tests](#lines-of-tests). Off by default, in which case there is no `tests` field. |
+| `tests` | boolean | no | Also count the lines of code that belong to tests, see [Lines of Tests](#lines-of-tests). Off by default, in which case the `tests` field is `0`. |
 | `locomo` | boolean | no | Include LOCOMO (LLM cost) estimation in results. |
 | `locomo_preset` | string | no | LOCOMO model preset: `large`, `medium`, `small`, `local`. Default: `medium`. |
 
-Results are returned as JSON with per-language breakdown (files, lines, code, comments, blanks, complexity, cognitive, bytes, and tests when asked for), totals, and COCOMO cost/schedule estimates. When `locomo` is enabled, LOCOMO estimates (token counts, cost, generation time, review hours) are also included.
+Results are returned as JSON with per-language breakdown (files, lines, code, comments, blanks, complexity, cognitive, tests, bytes), totals, and COCOMO cost/schedule estimates. When `locomo` is enabled, LOCOMO estimates (token counts, cost, generation time, review hours) are also included.
 
 **`hotspots`** - Rank the files in a git repository by hotspot score (complexity × change-frequency over recent history), surfacing the files most likely to need refactoring or close review.
 

@@ -326,8 +326,9 @@ func TestToJSONTests(t *testing.T) {
 	}
 }
 
-// Without the flag the JSON has no trace of the metric, whatever the other
-// gated field is doing, and with it the other gated field is still gated.
+// Without the flag the JSON has no Tests key, whatever the other gated field is
+// doing, and with it the other gated field is still gated. TestPercent is not
+// gated: like the other percentages it is there whenever --percent is.
 func TestToJSONTestsGating(t *testing.T) {
 	cases := []struct {
 		tests, cognitive bool
@@ -348,8 +349,8 @@ func TestToJSONTestsGating(t *testing.T) {
 			if got := strings.Contains(res, `"Tests"`); got != c.tests {
 				t.Errorf("%s tests=%t cognitive=%t: Tests key present = %t", name, c.tests, c.cognitive, got)
 			}
-			if got := strings.Contains(res, `"TestPercent"`); got != c.tests {
-				t.Errorf("%s tests=%t cognitive=%t: TestPercent key present = %t", name, c.tests, c.cognitive, got)
+			if !strings.Contains(res, `"TestPercent"`) {
+				t.Errorf("%s tests=%t cognitive=%t: TestPercent missing under --percent", name, c.tests, c.cognitive)
 			}
 			if got := strings.Contains(res, `"Cognitive"`); got != c.cognitive {
 				t.Errorf("%s tests=%t cognitive=%t: Cognitive key present = %t", name, c.tests, c.cognitive, got)
