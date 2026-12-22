@@ -1953,6 +1953,12 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_test.c",
+			"*_tests.c",
+			"*_unittest.c",
+			"test_*.c",
+		},
 	},
 	"C Header": {
 		LineComment: []string{
@@ -2141,6 +2147,10 @@ var languageDatabase = map[string]Language{
 		SheBangs: []string{
 			"dotnet",
 		},
+		TestFiles: []string{
+			"*Test.cs",
+			"*Tests.cs",
+		},
 	},
 	"C++": {
 		LineComment: []string{
@@ -2241,6 +2251,14 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_test.*",
+			"*_tests.*",
+			"*_unittest.*",
+			"test_*",
+			"*Test.*",
+			"*Tests.*",
+		},
 	},
 	"C++ Header": {
 		LineComment: []string{
@@ -3248,6 +3266,10 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_test.clj",
+			"*_test.cljc",
+		},
 	},
 	"ClojureScript": {
 		LineComment: []string{
@@ -3295,6 +3317,9 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_test.cljs",
+		},
 	},
 	"Closure Template": {
 		LineComment: []string{
@@ -3618,6 +3643,15 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.test.*",
+			"*.spec.*",
+			"*_test.*",
+			"*-test.*",
+			"*_spec.*",
+			"*-spec.*",
+			"spec/",
+		},
 	},
 	"Cogent": {
 		LineComment: []string{
@@ -3890,6 +3924,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_spec.cr",
+			"spec/",
+		},
 	},
 	"Cuda": {
 		LineComment: []string{
@@ -4065,6 +4103,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"test_*.pyx",
+			"*_test.pyx",
+		},
 	},
 	"D": {
 		LineComment: []string{
@@ -4382,6 +4424,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_test.dart",
+		},
 	},
 	"Device Tree": {
 		LineComment: []string{
@@ -4639,6 +4684,9 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_test.exs",
+		},
 	},
 	"Elixir Template": {
 		LineComment: []string{
@@ -4763,6 +4811,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.elm",
+			"*Tests.elm",
+		},
 	},
 	"Emacs Dev Env": {
 		LineComment: []string{
@@ -4925,6 +4977,11 @@ var languageDatabase = map[string]Language{
 		SheBangs: []string{
 			"escript",
 		},
+		TestFiles: []string{
+			"*_SUITE.erl",
+			"*_test.erl",
+			"*_tests.erl",
+		},
 	},
 	"Expect": {
 		LineComment: []string{
@@ -5079,6 +5136,10 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*Test.fs",
+			"*Tests.fs",
+		},
 	},
 	"F*": {
 		LineComment: []string{},
@@ -6252,6 +6313,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.feature",
+		},
 	},
 	"Gleam": {
 		LineComment: []string{
@@ -6290,6 +6354,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_test.gleam",
+		},
 	},
 	"Go": {
 		LineComment: []string{
@@ -6358,6 +6425,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_test.go",
+		},
 	},
 	"Go Template": {
 		LineComment: []string{},
@@ -6778,6 +6848,11 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.groovy",
+			"*Tests.groovy",
+			"*Spec.groovy",
+		},
 	},
 	"Gwion": {
 		LineComment: []string{
@@ -6887,6 +6962,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.tftest.hcl",
+		},
 	},
 	"HEEx": {
 		LineComment: []string{},
@@ -7223,6 +7301,11 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Spec.hs",
+			"*Test.hs",
+			"*Tests.hs",
+		},
 	},
 	"Haxe": {
 		LineComment: []string{
@@ -7911,6 +7994,17 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.test.*",
+			"*.spec.*",
+			"*_test.*",
+			"*-test.*",
+			"*_spec.*",
+			"*-spec.*",
+			"*.cy.*",
+			"spec/",
+			"specs/",
+		},
 	},
 	"Jade": {
 		LineComment: []string{
@@ -8057,6 +8151,11 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.java",
+			"*Tests.java",
+			"*TestCase.java",
+		},
 	},
 	"JavaScript": {
 		LineComment: []string{
@@ -8129,6 +8228,17 @@ var languageDatabase = map[string]Language{
 		FileNames:       []string{},
 		SheBangs: []string{
 			"node",
+		},
+		TestFiles: []string{
+			"*.test.*",
+			"*.spec.*",
+			"*_test.*",
+			"*-test.*",
+			"*_spec.*",
+			"*-spec.*",
+			"*.cy.*",
+			"spec/",
+			"specs/",
 		},
 	},
 	"JavaServer Pages": {
@@ -8674,6 +8784,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.kt",
+			"*Tests.kt",
+		},
 	},
 	"Koto": {
 		LineComment: []string{
@@ -9445,6 +9559,12 @@ var languageDatabase = map[string]Language{
 		FileNames:       []string{},
 		SheBangs: []string{
 			"lua",
+		},
+		TestFiles: []string{
+			"*_spec.lua",
+			"*_test.lua",
+			"test_*.lua",
+			"spec/",
 		},
 	},
 	"Luau": {
@@ -11166,6 +11286,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"test_*.ml",
+			"*_test.ml",
+		},
 	},
 	"Objective C": {
 		LineComment: []string{
@@ -11247,6 +11371,10 @@ var languageDatabase = map[string]Language{
 		},
 		FileNames: []string{},
 		SheBangs:  []string{},
+		TestFiles: []string{
+			"*Test.m",
+			"*Tests.m",
+		},
 	},
 	"Objective C++": {
 		LineComment: []string{
@@ -11295,6 +11423,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.mm",
+			"*Tests.mm",
+		},
 	},
 	"Odin": {
 		LineComment: []string{
@@ -11635,6 +11767,10 @@ var languageDatabase = map[string]Language{
 		SheBangs: []string{
 			"php",
 			"php5",
+		},
+		TestFiles: []string{
+			"*Test.php",
+			"*Cest.php",
 		},
 	},
 	"PKGBUILD": {
@@ -12043,6 +12179,9 @@ var languageDatabase = map[string]Language{
 			"perl",
 			"perl5",
 		},
+		TestFiles: []string{
+			"t/",
+		},
 	},
 	"Picat": {
 		LineComment: []string{
@@ -12446,6 +12585,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.Tests.ps1",
+		},
 	},
 	"ProGuard": {
 		LineComment: []string{
@@ -12915,6 +13057,12 @@ var languageDatabase = map[string]Language{
 			"python",
 			"python2",
 			"python3",
+		},
+		TestFiles: []string{
+			"test_*.py",
+			"*_test.py",
+			"conftest.py",
+			"tests.py",
 		},
 	},
 	"Q#": {
@@ -13676,6 +13824,11 @@ var languageDatabase = map[string]Language{
 			"raku",
 			"perl6",
 		},
+		TestFiles: []string{
+			"*.t",
+			"*.rakutest",
+			"t/",
+		},
 	},
 	"Razor": {
 		LineComment: []string{},
@@ -14140,6 +14293,12 @@ var languageDatabase = map[string]Language{
 		SheBangs: []string{
 			"ruby",
 		},
+		TestFiles: []string{
+			"*_test.rb",
+			"*_spec.rb",
+			"test_*.rb",
+			"spec/",
+		},
 	},
 	"Ruby HTML": {
 		LineComment: []string{},
@@ -14379,6 +14538,13 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*_test.rs",
+			"*_tests.rs",
+			"test_*.rs",
+			"test.rs",
+			"tests.rs",
+		},
 	},
 	"SAS": {
 		LineComment: []string{
@@ -14966,6 +15132,12 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.scala",
+			"*Tests.scala",
+			"*Spec.scala",
+			"*Suite.scala",
+		},
 	},
 	"Scallop": {
 		LineComment: []string{
@@ -15247,6 +15419,10 @@ var languageDatabase = map[string]Language{
 		},
 		SheBangs: []string{
 			"sh",
+		},
+		TestFiles: []string{
+			"*_test.sh",
+			"test_*.sh",
 		},
 	},
 	"Sieve": {
@@ -15671,6 +15847,9 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.t.sol",
+		},
 	},
 	"Specman e": {
 		LineComment: []string{
@@ -16104,6 +16283,10 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*Test.swift",
+			"*Tests.swift",
+		},
 	},
 	"Swig": {
 		LineComment:      []string{},
@@ -16209,6 +16392,10 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_tb.sv",
+			"tb_*.sv",
+		},
 	},
 	"Systemd": {
 		LineComment: []string{
@@ -17096,6 +17283,17 @@ var languageDatabase = map[string]Language{
 		Heuristics:      []Heuristic{},
 		FileNames:       []string{},
 		SheBangs:        []string{},
+		TestFiles: []string{
+			"*.test.*",
+			"*.spec.*",
+			"*_test.*",
+			"*-test.*",
+			"*_spec.*",
+			"*-spec.*",
+			"*.cy.*",
+			"spec/",
+			"specs/",
+		},
 	},
 	"TypeScript Typings": {
 		LineComment: []string{
@@ -17516,6 +17714,9 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_test.v",
+		},
 	},
 	"VHDL": {
 		LineComment: []string{
@@ -17650,6 +17851,12 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_tb.vhd",
+			"*_tb.vhdl",
+			"tb_*.vhd",
+			"tb_*.vhdl",
+		},
 	},
 	"Vala": {
 		LineComment: []string{
@@ -17840,6 +18047,10 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*_tb.v",
+			"tb_*.v",
+		},
 	},
 	"Verilog Args File": {
 		LineComment:      []string{},
@@ -18028,6 +18239,10 @@ var languageDatabase = map[string]Language{
 		Heuristics: []Heuristic{},
 		FileNames:  []string{},
 		SheBangs:   []string{},
+		TestFiles: []string{
+			"*Test.vb",
+			"*Tests.vb",
+		},
 	},
 	"Visual Basic for Applications": {
 		LineComment: []string{

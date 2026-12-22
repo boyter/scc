@@ -31,6 +31,7 @@ Licensed under MIT licence.
 - [Configuration Files](#configuration-files)
 - [Complexity Estimates](#complexity-estimates)
 - [Unique Lines of Code (ULOC)](#unique-lines-of-code-uloc)
+- [Lines of Tests](#lines-of-tests)
 - [COCOMO](#cocomo)
 - [LOCOMO](#locomo)
 - [Git Insight Reports](#git-insight-reports)
@@ -398,8 +399,10 @@ Flags:
       --report-title string                 override the repo name shown in the report banner
       --size-unit string                    set size unit [si, binary, mixed, xkcd-kb, xkcd-kelly, xkcd-imaginary, xkcd-intel, xkcd-drive, xkcd-bakers] (default "si")
       --sloccount-format                    print a more SLOCCount like COCOMO calculation
-  -s, --sort string                         column to sort by [files, name, lines, blanks, code, comments, complexity] (default "files")
+  -s, --sort string                         column to sort by [files, name, lines, blanks, code, comments, complexity, tests] (default "files")
       --sql-project string                  use supplied name as the project identifier for the current run. Only valid with the --format sql or sql-insert option
+      --test-pattern stringArray            count files matching a glob as tests on top of the built-in conventions, repeatable; matched against the file name, or with a trailing / against a directory name (implies --tests) [e.g. *.e2e.ts or integration/]
+      --tests                               count the lines of code that belong to tests, shown as a Tests column that is a part of Code
       --timeline                            render an over-time view of recent git history; with --by-author runs the author timeline, alone runs the languages timeline
   -t, --trace                               enable trace output (not recommended when processing multiple files)
   -u, --uloc                                calculate the number of unique lines of code (ULOC) for the project
@@ -1128,6 +1131,67 @@ There is also the `--remap-all` parameter which will remap all files.
 
 Note that in all cases if the remap rule does not apply normal #! rules will apply.
 
+### Lines of Tests
+
+Use `--tests` to see how much of a codebase is tests. It adds a **Tests** column holding the lines of code that belong
+to tests.
+
+```text
+$ scc --tests --no-cocomo --no-size -i go,py,sh,html
+──────────────────────────────────────────────────────────────────────────────────────────
+Language            Files       Lines    Blanks  Comments       Code      Tests Complexity
+──────────────────────────────────────────────────────────────────────────────────────────
+Go                    199      80,907     7,006     9,137     64,764     26,112     10,829
+HTML                    2       1,664        31         0      1,633        575          0
+Python                  2         342        79        38        225          0         51
+Shell                   2         744        91        84        569          0         66
+──────────────────────────────────────────────────────────────────────────────────────────
+Total                 205      83,657     7,207     9,259     67,191     26,687     10,946
+──────────────────────────────────────────────────────────────────────────────────────────
+```
+
+**Tests is a part of Code, not a fourth kind of line.** A line of a test is still a line of code, so every other column
+reads exactly as it does without the flag, and `Lines = Blanks + Comments + Code` still holds. The code under test is
+`Code - Tests`: 38,652 lines of Go above. Comments and blank lines inside tests stay in their own columns.
+
+A line of code is a test when one of these is true:
+
+- **The file is in a test directory**, whatever its language, so a JSON fixture counts along with the code that reads
+  it: `test/`, `tests/`, `__tests__/`, `__mocks__/`, `testdata/`, `e2e/`, `unittest/`, `unittests/`, and any directory
+  whose name ends in `Test`, `Tests`, `-test`, `-tests`, `_test`, `_tests`, `.test` or `.tests`, such as
+  `MyApp.Tests/`, `androidTest/` or `integration-tests/`.
+- **The file is named the way its language names tests**: `*_test.go` for Go, `test_*.py` and `*_test.py` for Python,
+  `*.test.*` and `*.spec.*` for JavaScript and TypeScript, `*Test.java` for Java, `*Tests.cs` for C#, `*Test.php` for PHP,
+  `*_spec.rb` for Ruby, and so on for 44 languages. A convention belongs to its language: `pod_spec.go` is not a test,
+  and `spec/` is a test directory for Ruby and JavaScript but not for the Markdown of a specification. The conventions
+  are the `testfiles` entries of [languages.json](https://github.com/boyter/scc/blob/master/languages.json).
+- **The line is in a Rust item that only a test build compiles.** Rust keeps unit tests in the file they test, so those
+  are read out of the file: anything under `#[cfg(test)]` (a `mod tests { ... }` and everything in it, but also a
+  function, an import or a single struct field), and functions marked `#[test]`, `#[tokio::test]` and the like.
+  `#[cfg(any(test, feature = "std"))]` is not counted, since that code ships.
+
+Directories above the path you give `scc` are not looked at when it is absolute or climbs out with `..`, so a project
+checked out under `/home/me/tests/` is not all tests.
+
+Add conventions of your own with `--test-pattern`, which is repeatable, adds to the built-in ones and turns `--tests`
+on by itself. A pattern is a glob matched against the file name, or with a trailing `/` against a directory name:
+
+```bash
+ scc --test-pattern '*.e2e.ts' --test-pattern 'integration/' --test-pattern 'src/it/'
+```
+
+The figure is in the `tabular`, `wide`, `json`, `json2`, `csv`, `csv-stream`, `html`, `html-table`, `sql`, `sql-insert`
+and `openmetrics` outputs, per file with `--by-file`, and only ever with the flag, so nothing changes for a script that
+does not ask for it. In CSV and SQL it is the last column. `--sort tests` orders by it. With `--percent` the JSON also
+has a `TestPercent`, each language's share of all the tests; like the other percentages it is there whenever `--percent`
+is, and is `0` without `--tests`.
+
+The detection is by convention: it finds tests that are laid out the way tests usually are, and does not run or parse
+them. A file that is only named like a test, a console command called `WebhookTest.php`, is counted as one, and inline
+tests in languages other than Rust, such as Zig `test` blocks or D `unittest` blocks, are not found.
+
+If you would rather see tests as rows of their own, with their own comment and complexity figures, see the next section.
+
 ### Counting files as a custom category
 
 Sometimes you want to break out a subset of files into their own reporting category without changing how they are counted.
@@ -1196,6 +1260,9 @@ example:
   }
 }
 ```
+
+A `testfiles` list says how the language names its tests, for `--tests`: `["*_test.my", "spec/"]` makes a test of any
+file of the language whose name matches the first glob or that sits under a `spec` directory.
 
 A language name that matches a built-in replaces it; a new name is added. The flag is repeatable, later files win, and it
 works in a `.sccconfig` file or `SCC_CONFIG_PATH` like any other option. Unknown fields are rejected with an error
@@ -1750,7 +1817,7 @@ The MCP server exposes three tools:
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `path` | string | no | Directory or file path to analyze. Defaults to current directory. |
-| `sort` | string | no | Column to sort by: `files`, `name`, `lines`, `blanks`, `code`, `comments`, `complexity`, `bytes`. Default: `files`. |
+| `sort` | string | no | Column to sort by: `files`, `name`, `lines`, `blanks`, `code`, `comments`, `complexity`, `tests`, `bytes`. Default: `files`. |
 | `by_file` | boolean | no | If true, return per-file results instead of per-language summary. |
 | `limit` | number | no | Maximum number of files to return per language when `by_file` is true. Default: `10`. Set to `-1` for unlimited. |
 | `include_ext` | string | no | Comma-separated file extensions to include (e.g. `go,java,js`). |
@@ -1758,10 +1825,11 @@ The MCP server exposes three tools:
 | `no_duplicates` | boolean | no | Remove duplicate files from stats. |
 | `no_min_gen` | boolean | no | Ignore minified or generated files. |
 | `cognitive` | boolean | no | Also compute nesting-weighted cognitive complexity. Off by default, in which case the `cognitive` field is `0`. |
+| `tests` | boolean | no | Also count the lines of code that belong to tests, see [Lines of Tests](#lines-of-tests). Off by default, in which case the `tests` field is `0`. |
 | `locomo` | boolean | no | Include LOCOMO (LLM cost) estimation in results. |
 | `locomo_preset` | string | no | LOCOMO model preset: `large`, `medium`, `small`, `local`. Default: `medium`. |
 
-Results are returned as JSON with per-language breakdown (files, lines, code, comments, blanks, complexity, cognitive, bytes), totals, and COCOMO cost/schedule estimates. When `locomo` is enabled, LOCOMO estimates (token counts, cost, generation time, review hours) are also included.
+Results are returned as JSON with per-language breakdown (files, lines, code, comments, blanks, complexity, cognitive, tests, bytes), totals, and COCOMO cost/schedule estimates. When `locomo` is enabled, LOCOMO estimates (token counts, cost, generation time, review hours) are also included.
 
 **`hotspots`** - Rank the files in a git repository by hotspot score (complexity × change-frequency over recent history), surfacing the files most likely to need refactoring or close review.
 

@@ -101,6 +101,13 @@ var languageDatabase = map[string]Language{
 			{{- else}}
 			{{- end}}
 		},
+		{{- if $value.TestFiles}}
+		TestFiles: []string{
+			{{- range $value.TestFiles}}
+			{{quote .}},
+			{{- end}}
+		},
+		{{- end}}
 	},
 	{{- end}}
 }

@@ -28,6 +28,7 @@ type summaryTotals struct {
 	sumFiles      int64
 	sumLines      int64
 	sumCode       int64
+	sumTests      int64
 	sumComment    int64
 	sumBlank      int64
 	sumComplexity int64
@@ -49,6 +50,7 @@ func (t *summaryTotals) add(res *FileJob) {
 	t.sumFiles++
 	t.sumLines += res.Lines
 	t.sumCode += res.Code
+	t.sumTests += res.Tests
 	t.sumComment += res.Comment
 	t.sumBlank += res.Blank
 	t.sumComplexity += res.Complexity
@@ -71,6 +73,7 @@ func (t *summaryTotals) add(res *FileJob) {
 
 	summary.Lines += res.Lines
 	summary.Code += res.Code
+	summary.Tests += res.Tests
 	summary.Comment += res.Comment
 	summary.Blank += res.Blank
 	summary.Complexity += res.Complexity
@@ -91,6 +94,7 @@ func (t *summaryTotals) merge(other *summaryTotals) {
 	t.sumFiles += other.sumFiles
 	t.sumLines += other.sumLines
 	t.sumCode += other.sumCode
+	t.sumTests += other.sumTests
 	t.sumComment += other.sumComment
 	t.sumBlank += other.sumBlank
 	t.sumComplexity += other.sumComplexity
@@ -106,6 +110,7 @@ func (t *summaryTotals) merge(other *summaryTotals) {
 
 		existing.Lines += summary.Lines
 		existing.Code += summary.Code
+		existing.Tests += summary.Tests
 		existing.Comment += summary.Comment
 		existing.Blank += summary.Blank
 		existing.Complexity += summary.Complexity

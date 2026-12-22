@@ -59,6 +59,8 @@ func collectIgnoredHistoryFlags() []string {
 	}
 
 	add(Files, "--by-file")
+	add(Tests && len(TestPatterns) == 0, "--tests")
+	add(len(TestPatterns) > 0, "--test-pattern")
 	add(UlocMode, "--uloc")
 	add(Dryness, "--dryness")
 	add(MaxMean, "--character")

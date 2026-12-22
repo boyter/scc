@@ -20,6 +20,9 @@ type openMetricsMetric struct {
 	// has no samples in the per-file output.
 	summary func(LanguageSummary) int64
 	file    func(*FileJob) int64
+	// enabled, where set, says whether the family is written at all, for a
+	// metric that is only counted behind a flag.
+	enabled func() bool
 }
 
 var openMetricsMetrics = []openMetricsMetric{
@@ -45,6 +48,15 @@ var openMetricsMetrics = []openMetricsMetric{
 `,
 		summary: func(l LanguageSummary) int64 { return l.Code },
 		file:    func(f *FileJob) int64 { return f.Code },
+	},
+	{
+		name: "tests",
+		metadata: `# TYPE scc_tests gauge
+# HELP scc_tests Number of lines of code that belong to tests.
+`,
+		summary: func(l LanguageSummary) int64 { return l.Tests },
+		file:    func(f *FileJob) int64 { return f.Tests },
+		enabled: func() bool { return Tests },
 	},
 	{
 		name: "comments",
@@ -215,6 +227,9 @@ func toOpenMetricsSummary(input chan *FileJob) string {
 
 	sb := &strings.Builder{}
 	for _, metric := range openMetricsMetrics {
+		if metric.enabled != nil && !metric.enabled() {
+			continue
+		}
 		sb.WriteString(metric.metadata)
 		for _, result := range language {
 			_, _ = fmt.Fprintf(sb, openMetricsSummaryRecordFormat, metric.name,
@@ -235,6 +250,9 @@ func toOpenMetricsFiles(input chan *FileJob) string {
 
 	sb := &strings.Builder{}
 	for _, metric := range openMetricsMetrics {
+		if metric.enabled != nil && !metric.enabled() {
+			continue
+		}
 		sb.WriteString(metric.metadata)
 		if metric.file == nil {
 			continue
@@ -255,14 +273,24 @@ func toHtml(input chan *FileJob) string {
 		"</body></html>\n"
 }
 
+// htmlTestsCell is the cell --tests adds to a row of the HTML table, straight
+// after its code cell, and nothing at all without the flag.
+func htmlTestsCell(tag string, tests any) string {
+	if !Tests {
+		return ""
+	}
+	return fmt.Sprintf("\n\t\t<%s>%v</%s>", tag, tests, tag)
+}
+
 func toHtmlTable(input chan *FileJob) string {
 	languages := map[string]LanguageSummary{}
-	var sumFiles, sumLines, sumCode, sumComment, sumBlank, sumComplexity, sumBytes int64 = 0, 0, 0, 0, 0, 0, 0
+	var sumFiles, sumLines, sumCode, sumTests, sumComment, sumBlank, sumComplexity, sumBytes int64 = 0, 0, 0, 0, 0, 0, 0, 0
 
 	for res := range input {
 		sumFiles++
 		sumLines += res.Lines
 		sumCode += res.Code
+		sumTests += res.Tests
 		sumComment += res.Comment
 		sumBlank += res.Blank
 		sumComplexity += res.Complexity
@@ -278,6 +306,7 @@ func toHtmlTable(input chan *FileJob) string {
 				Name:       res.Language,
 				Lines:      res.Lines,
 				Code:       res.Code,
+				Tests:      res.Tests,
 				Comment:    res.Comment,
 				Blank:      res.Blank,
 				Complexity: res.Complexity,
@@ -293,6 +322,7 @@ func toHtmlTable(input chan *FileJob) string {
 				Name:       res.Language,
 				Lines:      tmp.Lines + res.Lines,
 				Code:       tmp.Code + res.Code,
+				Tests:      tmp.Tests + res.Tests,
 				Comment:    tmp.Comment + res.Comment,
 				Blank:      tmp.Blank + res.Blank,
 				Complexity: tmp.Complexity + res.Complexity,
@@ -312,19 +342,19 @@ func toHtmlTable(input chan *FileJob) string {
 
 	str := &strings.Builder{}
 
-	str.WriteString(`<table id="scc-table">
+	_, _ = fmt.Fprintf(str, `<table id="scc-table">
 	<thead><tr>
 		<th>Language</th>
 		<th>Files</th>
 		<th>Lines</th>
 		<th>Blank</th>
 		<th>Comment</th>
-		<th>Code</th>
+		<th>Code</th>%s
 		<th>Complexity</th>
 		<th>Bytes</th>
 		<th>Uloc</th>
 	</tr></thead>
-	<tbody>`)
+	<tbody>`, htmlTestsCell("th", "Tests"))
 
 	for _, r := range language {
 		_, _ = fmt.Fprintf(str, `<tr>
@@ -333,11 +363,11 @@ func toHtmlTable(input chan *FileJob) string {
 		<th>%d</th>
 		<th>%d</th>
 		<th>%d</th>
+		<th>%d</th>%s
 		<th>%d</th>
 		<th>%d</th>
 		<th>%d</th>
-		<th>%d</th>
-	</tr>`, html.EscapeString(r.Name), len(r.Files), r.Lines, r.Blank, r.Comment, r.Code, r.Complexity, r.Bytes, len(ulocLanguageCount[r.Name]))
+	</tr>`, html.EscapeString(r.Name), len(r.Files), r.Lines, r.Blank, r.Comment, r.Code, htmlTestsCell("th", r.Tests), r.Complexity, r.Bytes, len(ulocLanguageCount[r.Name]))
 
 		if Files {
 			sortSummaryFiles(&r)
@@ -349,11 +379,11 @@ func toHtmlTable(input chan *FileJob) string {
 		<td>%d</td>
 		<td>%d</td>
 		<td>%d</td>
+		<td>%d</td>%s
 		<td>%d</td>
 		<td>%d</td>
 		<td>%d</td>
-		<td>%d</td>
-	</tr>`, html.EscapeString(res.Location), res.Lines, res.Blank, res.Comment, res.Code, res.Complexity, res.Bytes, res.Uloc)
+	</tr>`, html.EscapeString(res.Location), res.Lines, res.Blank, res.Comment, res.Code, htmlTestsCell("td", res.Tests), res.Complexity, res.Bytes, res.Uloc)
 			}
 		}
 
@@ -366,11 +396,17 @@ func toHtmlTable(input chan *FileJob) string {
 		<th>%d</th>
 		<th>%d</th>
 		<th>%d</th>
+		<th>%d</th>%s
 		<th>%d</th>
 		<th>%d</th>
 		<th>%d</th>
-		<th>%d</th>
-	</tr>`, sumFiles, sumLines, sumBlank, sumComment, sumCode, sumComplexity, sumBytes, len(ulocGlobalCount))
+	</tr>`, sumFiles, sumLines, sumBlank, sumComment, sumCode, htmlTestsCell("th", sumTests), sumComplexity, sumBytes, len(ulocGlobalCount))
+
+	// The cost rows span the table, which is a column wider with tests in it.
+	columns := 9
+	if Tests {
+		columns = 10
+	}
 
 	hasCostOutput := false
 	if !Cocomo {
@@ -378,8 +414,8 @@ func toHtmlTable(input chan *FileJob) string {
 		calculateCocomo(sumCode, &sb)
 		_, _ = fmt.Fprintf(str, `
 	<tr>
-		<th colspan="9">%s</th>
-	</tr>`, strings.ReplaceAll(sb.String(), "\n", "<br>"))
+		<th colspan="%d">%s</th>
+	</tr>`, columns, strings.ReplaceAll(sb.String(), "\n", "<br>"))
 		hasCostOutput = true
 	}
 	if Locomo {
@@ -387,8 +423,8 @@ func toHtmlTable(input chan *FileJob) string {
 		calculateLocomo(sumCode, sumComplexity, &sb)
 		_, _ = fmt.Fprintf(str, `
 	<tr>
-		<th colspan="9">%s</th>
-	</tr>`, strings.ReplaceAll(sb.String(), "\n", "<br>"))
+		<th colspan="%d">%s</th>
+	</tr>`, columns, strings.ReplaceAll(sb.String(), "\n", "<br>"))
 		hasCostOutput = true
 	}
 	if hasCostOutput {

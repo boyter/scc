@@ -344,6 +344,54 @@ func TestMcpAnalyzeCognitiveNoLeak(t *testing.T) {
 	}
 }
 
+// TestMcpAnalyzeTests verifies that tests=true reports the lines of tests at
+// the per-language, per-file and totals levels, and that without it the field
+// is zero everywhere, the same way cognitive is.
+func TestMcpAnalyzeTests(t *testing.T) {
+	dir := writeTestsFixture(t)
+
+	resp := callAnalyze(t, dir, map[string]any{"tests": true, "by_file": true})
+
+	if resp.Totals.Tests != 15 {
+		t.Fatalf("expected 15 lines of tests in total, got %d", resp.Totals.Tests)
+	}
+	if resp.TotalTests != resp.Totals.Tests {
+		t.Fatalf("totalTests is %d, the totals say %d", resp.TotalTests, resp.Totals.Tests)
+	}
+	want := map[string]int64{"Go": 5, "JavaScript": 2, "Rust": 8}
+	for _, l := range resp.Languages {
+		if l.Tests != want[l.Name] {
+			t.Errorf("language %s: tests = %d, want %d", l.Name, l.Tests, want[l.Name])
+		}
+		var files int64
+		for _, f := range l.FileList {
+			if f.Tests > f.Code {
+				t.Errorf("file %s: tests %d is more than code %d", f.Filename, f.Tests, f.Code)
+			}
+			files += f.Tests
+		}
+		if files != l.Tests {
+			t.Errorf("language %s: files add up to %d tests, language says %d", l.Name, files, l.Tests)
+		}
+	}
+
+	// Off again on the next call, with nothing left behind by the last one.
+	resp = callAnalyze(t, dir, map[string]any{"by_file": true})
+	if resp.Totals.Tests != 0 {
+		t.Fatalf("expected zero tests total when not requested, got %d", resp.Totals.Tests)
+	}
+	for _, l := range resp.Languages {
+		if l.Tests != 0 {
+			t.Errorf("expected zero tests for language %s, got %d", l.Name, l.Tests)
+		}
+		for _, f := range l.FileList {
+			if f.Tests != 0 {
+				t.Errorf("expected zero tests for file %s, got %d", f.Filename, f.Tests)
+			}
+		}
+	}
+}
+
 // TestMcpAnalyzeNoDuplicatesNoLeak guards the duplicate-detection state leaking
 // between MCP calls. The hashes live in a package-level accumulator that scc,
 // as a one-shot CLI, never needed to reset. In the long-lived server every file

@@ -128,6 +128,12 @@ type Language struct {
 	// body runs to a line holding nothing but the word named after the <<,
 	// which no fixed closer could hold, so it is read out of the file.
 	Heredoc bool `json:"heredoc"`
+	// TestFiles are the paths this language keeps its tests under, which
+	// --tests reads to tell a test file from the code it tests. An entry is a
+	// glob matched against the name of the file, *_test.go for Go, or with a
+	// trailing slash against the name of a directory anywhere above it,
+	// spec/ for Ruby. See testRules.
+	TestFiles []string `json:"testfiles"`
 }
 
 // LanguageFeature is a struct which represents the conversion from Language into what is used for matching
@@ -195,6 +201,7 @@ type FileJob struct {
 	Bytes                int64
 	Lines                int64
 	Code                 int64
+	Tests                int64
 	Comment              int64
 	Blank                int64
 	Complexity           int64
@@ -222,18 +229,33 @@ type FileJob struct {
 // zero cognitive value on a branch-free file while the metric is active. The
 // unexported alias type carries the same field tags but none of the methods, so
 // marshaling it does not recurse.
+//
+// Tests is gated on the Tests global in exactly the same way, so a file with no
+// tests in it reports 0 under --tests and the key is absent without it.
 func (fileJob *FileJob) MarshalJSON() ([]byte, error) {
 	type alias FileJob
-	if Cognitive {
-		return cognitiveJSON.Marshal((*alias)(fileJob))
-	}
-	// Shadow the promoted Cognitive with a zero-valued omitempty field of the
-	// same JSON name: the shallower field wins the name, then omitempty drops
-	// it, so the key is absent. (A json:"-" shadow would be removed before
+	// Shadow a promoted field with a zero-valued omitempty field of the same
+	// JSON name: the shallower field wins the name, then omitempty drops it,
+	// so the key is absent. (A json:"-" shadow would be removed before
 	// conflict resolution, letting the embedded field resurface.)
+	switch {
+	case Cognitive && Tests:
+		return cognitiveJSON.Marshal((*alias)(fileJob))
+	case Cognitive:
+		return cognitiveJSON.Marshal(struct {
+			*alias
+			Tests int64 `json:"Tests,omitempty"`
+		}{alias: (*alias)(fileJob)})
+	case Tests:
+		return cognitiveJSON.Marshal(struct {
+			*alias
+			Cognitive int64 `json:"Cognitive,omitempty"`
+		}{alias: (*alias)(fileJob)})
+	}
 	return cognitiveJSON.Marshal(struct {
 		*alias
 		Cognitive int64 `json:"Cognitive,omitempty"`
+		Tests     int64 `json:"Tests,omitempty"`
 	}{alias: (*alias)(fileJob)})
 }
 
@@ -268,6 +290,7 @@ type LanguageSummary struct {
 	CodeBytes          int64
 	Lines              int64
 	Code               int64
+	Tests              int64
 	Comment            int64
 	Blank              int64
 	Complexity         int64
@@ -278,6 +301,7 @@ type LanguageSummary struct {
 	LineLength         []int
 	ULOC               int
 	CodePercent        *float64 `json:",omitempty"`
+	TestPercent        *float64 `json:",omitempty"`
 	CommentPercent     *float64 `json:",omitempty"`
 	BlankPercent       *float64 `json:",omitempty"`
 	LinePercent        *float64 `json:",omitempty"`
@@ -286,17 +310,29 @@ type LanguageSummary struct {
 	FilePercent        *float64 `json:",omitempty"`
 }
 
-// MarshalJSON gates the language-level Cognitive field on the Cognitive global,
-// mirroring FileJob.MarshalJSON: present (even at 0) when the metric is on,
-// omitted when off. See FileJob.MarshalJSON for the rationale.
+// MarshalJSON gates the language-level Cognitive and Tests fields on the globals
+// of the same names, mirroring FileJob.MarshalJSON: present (even at 0) when
+// the metric is on, omitted when off. See FileJob.MarshalJSON for the rationale.
 func (l LanguageSummary) MarshalJSON() ([]byte, error) {
 	type alias LanguageSummary
-	if Cognitive {
+	switch {
+	case Cognitive && Tests:
 		return cognitiveJSON.Marshal(alias(l))
+	case Cognitive:
+		return cognitiveJSON.Marshal(struct {
+			alias
+			Tests int64 `json:"Tests,omitempty"`
+		}{alias: alias(l)})
+	case Tests:
+		return cognitiveJSON.Marshal(struct {
+			alias
+			Cognitive int64 `json:"Cognitive,omitempty"`
+		}{alias: alias(l)})
 	}
 	return cognitiveJSON.Marshal(struct {
 		alias
 		Cognitive int64 `json:"Cognitive,omitempty"`
+		Tests     int64 `json:"Tests,omitempty"`
 	}{alias: alias(l)})
 }
 

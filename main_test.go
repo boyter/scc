@@ -727,6 +727,133 @@ func TestCountAsPattern(t *testing.T) {
 	}
 }
 
+// writeTestsFixture lays out a small project with tests of every kind --tests
+// knows: a Go test file, a JavaScript test in a tests directory, a Rust file
+// with its tests inline and a Cypress directory nothing but --test-pattern
+// would take for tests. Returns the directory.
+func writeTestsFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+
+	files := map[string]string{
+		"main.go":              "package main\n\nfunc main() {\n\tprintln(1)\n}\n",
+		"main_test.go":         "package main\n\nimport \"testing\"\n\n// a comment\nfunc TestMain(t *testing.T) {\n\tmain()\n}\n",
+		"web/app.js":           "export function app() {\n  return 1;\n}\n",
+		"web/tests/app.js":     "import { app } from '../app.js';\n\napp();\n",
+		"web/cypress/login.js": "cy.visit('/');\ncy.get('form');\n",
+		"src/lib.rs": "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\n" +
+			"#[cfg(test)]\nmod tests {\n    use super::*;\n\n    #[test]\n    fn adds() {\n        assert_eq!(add(1, 2), 3);\n    }\n}\n",
+	}
+	for name, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	return dir
+}
+
+func TestTests(t *testing.T) {
+	t.Parallel()
+	dir := writeTestsFixture(t)
+
+	// Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC,Tests
+	output, err := runSCC("-f", "csv", "--tests", "--sort", "name", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		",ULOC,Tests\n",
+		// main_test.go is 5 of the 9 lines of Go.
+		"Go,13,9,1,3,0,",
+		// tests/app.js is 2 of the 7 lines of JavaScript, cypress is not known.
+		"JavaScript,8,7,0,1,0,",
+		// The test module is 8 of the 11 lines of Rust.
+		"Rust,13,11,0,2,0,",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("--tests output is missing %q:\n%s", want, output)
+		}
+	}
+	tests := map[string]string{}
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n")[1:] {
+		fields := strings.Split(line, ",")
+		tests[fields[0]] = fields[len(fields)-1]
+	}
+	if tests["Go"] != "5" || tests["JavaScript"] != "2" || tests["Rust"] != "8" {
+		t.Errorf("--tests counted Go %s, JavaScript %s, Rust %s, want 5, 2 and 8:\n%s", tests["Go"], tests["JavaScript"], tests["Rust"], output)
+	}
+
+	// A pattern adds to what is known and turns the count on by itself.
+	output, err = runSCC("-f", "csv", "--test-pattern", "cypress/", "-i", "js", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, ",ULOC,Tests\n") || !strings.HasSuffix(strings.TrimSpace(output), ",4") {
+		t.Errorf("--test-pattern cypress/ should count 4 lines of JavaScript tests:\n%s", output)
+	}
+
+	// The default table gains the column, and only with the flag.
+	output, err = runSCC("--tests", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "Code      Tests Complexity") {
+		t.Errorf("--tests table has no Tests column:\n%s", output)
+	}
+	output, err = runSCC(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(output, "Tests") {
+		t.Errorf("the default table has a Tests column without --tests:\n%s", output)
+	}
+
+	// A pattern that cannot be read is reported and the run carries on.
+	output, err = runSCC("-f", "csv", "--test-pattern", "a/b.js", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output, "ignoring test-pattern") || !strings.Contains(output, "Go,13,9,1,3,0,") {
+		t.Errorf("a bad --test-pattern should be reported and skipped:\n%s", output)
+	}
+}
+
+// The directories above the project are not part of it. A project checked
+// out under a directory called tests is not all tests, counted by an absolute
+// path or from inside.
+func TestTestsIgnoresDirectoriesAboveTheRoot(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "tests", "project")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := runSCC("-f", "csv", "--tests", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(output), ",0") {
+		t.Errorf("a project under a tests directory was counted as tests:\n%s", output)
+	}
+
+	// Asked for the tests directory itself, that is what it is.
+	output, err = runSCC("-f", "csv", "--tests", filepath.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(output), ",2") {
+		t.Errorf("a tests directory given as the root was not counted as tests:\n%s", output)
+	}
+}
+
 func TestCountAsPatternInvalidSkipped(t *testing.T) {
 	// An unresolvable base language is reported and skipped, the run still works
 	output, err := runSCC("-f", "csv", "--count-as-pattern", "glob:*_spec.rb:Ruby Spec:Nonexistent", "./examples/countaspattern/")

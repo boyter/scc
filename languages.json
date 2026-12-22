@@ -944,7 +944,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_test.c", "*_tests.c", "*_unittest.c", "test_*.c"]
   },
   "C Header": {
     "complexitychecks": [
@@ -1088,7 +1089,8 @@
         "start": "'"
       }
     ],
-    "shebangs": ["dotnet"]
+    "shebangs": ["dotnet"],
+    "testfiles": ["*Test.cs", "*Tests.cs"]
   },
   "C++": {
     "complexitychecks": [
@@ -1150,7 +1152,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_test.*", "*_tests.*", "*_unittest.*", "test_*", "*Test.*", "*Tests.*"]
   },
   "C++ Header": {
     "complexitychecks": [
@@ -1630,7 +1633,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_test.clj", "*_test.cljc"]
   },
   "ClojureScript": {
     "codetokens": ["\\\"", "\\;", "\\\\"],
@@ -1655,7 +1659,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_test.cljs"]
   },
   "Closure Template": {
     "complexitychecks": [
@@ -1869,7 +1874,8 @@
         "end": "'",
         "start": "'"
       }
-    ]
+    ],
+    "testfiles": ["*.test.*", "*.spec.*", "*_test.*", "*-test.*", "*_spec.*", "*-spec.*", "spec/"]
   },
   "Cogent": {
     "complexitychecks": [
@@ -2021,7 +2027,8 @@
         "end": "'",
         "start": "'"
       }
-    ]
+    ],
+    "testfiles": ["*_spec.cr", "spec/"]
   },
   "Cuda": {
     "complexitychecks": [
@@ -2085,7 +2092,8 @@
         "end": "'''",
         "start": "'''"
       }
-    ]
+    ],
+    "testfiles": ["test_*.pyx", "*_test.pyx"]
   },
   "D": {
     "complexitychecks": [
@@ -2249,7 +2257,8 @@
         "ignoreEscape": true,
         "start": "r'"
       }
-    ]
+    ],
+    "testfiles": ["*_test.dart"]
   },
   "Device Tree": {
     "complexitychecks": [
@@ -2372,7 +2381,8 @@
         "end": "'",
         "start": "'"
       }
-    ]
+    ],
+    "testfiles": ["*_test.exs"]
   },
   "Elixir Template": {
     "complexitychecks": [
@@ -2442,7 +2452,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*Test.elm", "*Tests.elm"]
   },
   "Emacs Dev Env": {
     "complexitychecks": [
@@ -2529,7 +2540,8 @@
     "line_comment": ["%"],
     "multi_line": [],
     "quotes": [],
-    "shebangs": ["escript"]
+    "shebangs": ["escript"],
+    "testfiles": ["*_SUITE.erl", "*_test.erl", "*_tests.erl"]
   },
   "Expect": {
     "complexitychecks": [
@@ -2610,7 +2622,8 @@
         "end": "'",
         "start": "'\""
       }
-    ]
+    ],
+    "testfiles": ["*Test.fs", "*Tests.fs"]
   },
   "F*": {
     "complexitychecks": [
@@ -3219,7 +3232,8 @@
     "extensions": ["feature"],
     "line_comment": ["#"],
     "multi_line": [],
-    "quotes": []
+    "quotes": [],
+    "testfiles": ["*.feature"]
   },
   "Gleam": {
     "complexitychecks": ["fn ", "case ", "-> ", "if "],
@@ -3231,7 +3245,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_test.gleam"]
   },
   "Go": {
     "complexitychecks": [
@@ -3270,7 +3285,8 @@
         "end": "'",
         "start": "'"
       }
-    ]
+    ],
+    "testfiles": ["*_test.go"]
   },
   "Go+": {
     "complexitychecks": [
@@ -3511,7 +3527,8 @@
         "end": "'",
         "start": "'"
       }
-    ]
+    ],
+    "testfiles": ["*Test.groovy", "*Tests.groovy", "*Spec.groovy"]
   },
   "Gwion": {
     "complexitychecks": [
@@ -3554,7 +3571,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*.tftest.hcl"]
   },
   "HAML": {
     "extensions": ["haml"],
@@ -3718,7 +3736,8 @@
         "end": "'",
         "start": "'\""
       }
-    ]
+    ],
+    "testfiles": ["*Spec.hs", "*Test.hs", "*Tests.hs"]
   },
   "Haxe": {
     "complexitychecks": [
@@ -4042,7 +4061,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*.test.*", "*.spec.*", "*_test.*", "*-test.*", "*_spec.*", "*-spec.*", "*.cy.*", "spec/", "specs/"]
   },
   "Jade": {
     "complexitychecks": ["if ", "else if ", "unless "],
@@ -4117,7 +4137,8 @@
         "end": "'",
         "start": "'"
       }
-    ]
+    ],
+    "testfiles": ["*Test.java", "*Tests.java", "*TestCase.java"]
   },
   "JavaScript": {
     "complexitychecks": [
@@ -4153,7 +4174,8 @@
         "start": "`"
       }
     ],
-    "shebangs": ["node"]
+    "shebangs": ["node"],
+    "testfiles": ["*.test.*", "*.spec.*", "*_test.*", "*-test.*", "*_spec.*", "*-spec.*", "*.cy.*", "spec/", "specs/"]
   },
   "JavaServer Pages": {
     "complexitychecks": [
@@ -4418,7 +4440,8 @@
         "ignoreEscape": true,
         "start": "\"\"\""
       }
-    ]
+    ],
+    "testfiles": ["*Test.kt", "*Tests.kt"]
   },
   "Koto": {
     "complexitychecks": [
@@ -4803,7 +4826,8 @@
         "ignoreEscape": true
       }
     ],
-    "shebangs": ["lua"]
+    "shebangs": ["lua"],
+    "testfiles": ["*_spec.lua", "*_test.lua", "test_*.lua", "spec/"]
   },
   "Luau": {
     "complexitychecks": [
@@ -5749,7 +5773,8 @@
         "end": "'",
         "start": "'\""
       }
-    ]
+    ],
+    "testfiles": ["test_*.ml", "*_test.ml"]
   },
   "Objective C": {
     "complexitychecks": [
@@ -5798,7 +5823,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*Test.m", "*Tests.m"]
   },
   "Objective C++": {
     "complexitychecks": [
@@ -5823,7 +5849,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*Test.mm", "*Tests.mm"]
   },
   "Odin": {
     "complexitychecks": [
@@ -5998,7 +6025,8 @@
         "start": "'"
       }
     ],
-    "shebangs": ["php", "php5"]
+    "shebangs": ["php", "php5"],
+    "testfiles": ["*Test.php", "*Cest.php"]
   },
   "PKGBUILD": {
     "complexitychecks": [],
@@ -6184,7 +6212,8 @@
         "start": "'"
       }
     ],
-    "shebangs": ["perl", "perl5"]
+    "shebangs": ["perl", "perl5"],
+    "testfiles": ["t/"]
   },
   "Picat": {
     "complexitychecks": [
@@ -6417,7 +6446,8 @@
         "ignoreEscape": true,
         "start": "@'"
       }
-    ]
+    ],
+    "testfiles": ["*.Tests.ps1"]
   },
   "Processing": {
     "complexitychecks": [
@@ -6665,7 +6695,8 @@
         "start": "f'''"
       }
     ],
-    "shebangs": ["python", "python2", "python3"]
+    "shebangs": ["python", "python2", "python3"],
+    "testfiles": ["test_*.py", "*_test.py", "conftest.py", "tests.py"]
   },
   "Q#": {
     "complexitychecks": [
@@ -7013,7 +7044,8 @@
         "start": "｢"
       }
     ],
-    "shebangs": ["raku", "perl6"]
+    "shebangs": ["raku", "perl6"],
+    "testfiles": ["*.t", "*.rakutest", "t/"]
   },
   "Razor": {
     "complexitychecks": [
@@ -7239,7 +7271,8 @@
         "start": "'"
       }
     ],
-    "shebangs": ["ruby"]
+    "shebangs": ["ruby"],
+    "testfiles": ["*_test.rb", "*_spec.rb", "test_*.rb", "spec/"]
   },
   "Ruby HTML": {
     "complexitychecks": [
@@ -7389,7 +7422,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_test.rs", "*_tests.rs", "test_*.rs", "test.rs", "tests.rs"]
   },
   "SAS": {
     "complexitychecks": [
@@ -7653,7 +7687,8 @@
         "end": "'",
         "start": "'`"
       }
-    ]
+    ],
+    "testfiles": ["*Test.scala", "*Tests.scala", "*Spec.scala", "*Suite.scala"]
   },
   "Scallop": {
     "complexitychecks": [
@@ -7810,7 +7845,8 @@
         "start": "'"
       }
     ],
-    "shebangs": ["sh"]
+    "shebangs": ["sh"],
+    "testfiles": ["*_test.sh", "test_*.sh"]
   },
   "Sieve": {
     "complexitychecks": [
@@ -8044,7 +8080,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*.t.sol"]
   },
   "Specman e": {
     "complexitychecks": [
@@ -8267,7 +8304,8 @@
         "ignoreEscape": true,
         "start": "###\"\"\"###"
       }
-    ]
+    ],
+    "testfiles": ["*Test.swift", "*Tests.swift"]
   },
   "Swig": {
     "complexitychecks": [],
@@ -8320,7 +8358,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_tb.sv", "tb_*.sv"]
   },
   "Systemd": {
     "complexitychecks": [],
@@ -8720,7 +8759,8 @@
         "end": "`",
         "start": "`"
       }
-    ]
+    ],
+    "testfiles": ["*.test.*", "*.spec.*", "*_test.*", "*-test.*", "*_spec.*", "*-spec.*", "*.cy.*", "spec/", "specs/"]
   },
   "TypeScript Typings": {
     "complexitychecks": [
@@ -8938,7 +8978,8 @@
         "end": "`",
         "start": "`"
       }
-    ]
+    ],
+    "testfiles": ["*_test.v"]
   },
   "VHDL": {
     "complexitychecks": [
@@ -9056,7 +9097,8 @@
     ],
     "line_comment": ["--"],
     "multi_line": [],
-    "quotes": []
+    "quotes": [],
+    "testfiles": ["*_tb.vhd", "*_tb.vhdl", "tb_*.vhd", "tb_*.vhdl"]
   },
   "Vala": {
     "complexitychecks": [
@@ -9164,7 +9206,8 @@
         "end": "\"",
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*_tb.v", "tb_*.v"]
   },
   "Verilog Args File": {
     "complexitychecks": [],
@@ -9265,7 +9308,8 @@
         "ignoreEscape": true,
         "start": "\""
       }
-    ]
+    ],
+    "testfiles": ["*Test.vb", "*Tests.vb"]
   },
   "Visual Basic for Applications": {
     "codetokens": ["End If", "Exit For", "Select Case"],

@@ -81,6 +81,18 @@ var Complexity = false
 // Cognitive toggles cognitive (nesting-weighted) complexity calculation
 var Cognitive = false
 
+// Tests toggles counting how many of the lines of code belong to tests. A file
+// is a test by where it lives and what it is called, see testRules, and a
+// language that keeps its tests beside the code they test has them read out of
+// the file, see inlineTestCounters.
+var Tests = false
+
+// TestPatterns are the --test-pattern values, each one more path that marks a
+// file as a test on top of the ones scc knows about. A glob is matched against
+// the name of the file and one with a trailing slash against the name of a
+// directory above it. Setting any implies Tests.
+var TestPatterns []string
+
 // More enables wider output with more information in formatter
 var More = false
 
@@ -533,6 +545,12 @@ func ProcessConstants() {
 	if len(CountAsPattern) != 0 || len(CountRules) != 0 {
 		setupCountRules()
 	}
+
+	// After the count rules, because a category one of them mints is a copy
+	// of its base language and so inherits what that language calls a test.
+	// Not behind the flag: a caller of CountStats may turn Tests on after
+	// this has run, and one pass over the table costs nothing to speak of.
+	setupTestRules()
 
 	// Configure COCOMO setting. projectType is keyed by the canonical
 	// lowercase name, so when the selection matches a built-in type we must
@@ -1081,6 +1099,10 @@ func processFlags() {
 		UlocMode = true
 	}
 
+	if len(TestPatterns) > 0 {
+		Tests = true
+	}
+
 	// The counters answer for their language by default. --no-per-language-counters
 	// puts every file back through the generic loop, which is the oracle they are
 	// written against and tested against.
@@ -1124,6 +1146,8 @@ func processFlags() {
 	printDebugF("Generated Dirs: %v", GeneratedDirs)
 	printDebugF("Ignore Minified/Generated: %t/%t", IgnoreMinified, IgnoreGenerated)
 	printDebugF("IncludeSymLinks: %t", IncludeSymLinks)
+	printDebugF("Tests: %t", Tests)
+	printDebugF("Test Patterns: %v", TestPatterns)
 	printDebugF("Uloc: %t", UlocMode)
 	printDebugF("Dryness: %t", Dryness)
 }
@@ -1241,6 +1265,9 @@ func Process() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		// The history reports have no tests column, and with the flag left on
+		// their breaks would be drawn for a table that has one.
+		Tests = false
 	}
 
 	if Hotspots {
@@ -1316,6 +1343,8 @@ func Process() {
 			filePaths = append(filePaths, fpath)
 		}
 	}
+
+	setTestRoots(dirPaths, filePaths)
 
 	SortBy = strings.ToLower(SortBy)
 	ctx := processorContext{remap: newRemapConfig(RemapAll, RemapUnknown)}

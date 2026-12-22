@@ -41,6 +41,7 @@ Returns per-language summary with:
 - blank: blank lines
 - complexity: estimated cyclomatic complexity
 - cognitive: nesting-weighted cognitive complexity (only when cognitive=true; 0 otherwise)
+- tests: lines of code that belong to tests, a part of code and never added to it (only when tests=true; 0 otherwise)
 - bytes: total size in bytes
 
 Also returns COCOMO cost/schedule estimates and optionally LOCOMO (LLM cost) estimates.
@@ -50,7 +51,7 @@ Use by_file with sort=complexity to find the most complex files in a project.`),
 			mcp.Description("Directory or file path to analyze. Defaults to current directory."),
 		),
 		mcp.WithString("sort",
-			mcp.Description("Column to sort results by: files, name, lines, blank, code, comment, complexity, bytes. Default: files."),
+			mcp.Description("Column to sort results by: files, name, lines, blank, code, comment, complexity, tests, bytes. Default: files."),
 		),
 		mcp.WithBoolean("by_file",
 			mcp.Description("If true, return per-file results instead of per-language summary. Useful with sort to find e.g. the most complex or largest files. Use with limit to control response size."),
@@ -72,6 +73,9 @@ Use by_file with sort=complexity to find the most complex files in a project.`),
 		),
 		mcp.WithBoolean("cognitive",
 			mcp.Description("Compute nesting-weighted cognitive complexity in addition to cyclomatic complexity. Adds a 'cognitive' field to per-language, per-file and totals results. Off by default; when off the field is 0."),
+		),
+		mcp.WithBoolean("tests",
+			mcp.Description("Count how many of the lines of code belong to tests: files under test directories or named as tests (*_test.go, test_*.py, *.spec.ts, ...) and Rust's inline #[cfg(test)] items. Adds a 'tests' field to per-language, per-file and totals results; code minus tests is the code under test. Off by default; when off the field is 0."),
 		),
 		mcp.WithBoolean("locomo",
 			mcp.Description("Include LOCOMO (LLM Output COst MOdel) cost estimation in results."),
@@ -161,6 +165,7 @@ type mcpAnalyzeResponse struct {
 	FileCount  int64               `json:"totalFiles"`
 	TotalLines int64               `json:"totalLines"`
 	TotalCode  int64               `json:"totalCode"`
+	TotalTests int64               `json:"totalTests,omitempty"`
 }
 
 type mcpLanguageResult struct {
@@ -172,6 +177,7 @@ type mcpLanguageResult struct {
 	Blank      int64           `json:"blank"`
 	Complexity int64           `json:"complexity"`
 	Cognitive  int64           `json:"cognitive"`
+	Tests      int64           `json:"tests"`
 	Bytes      int64           `json:"bytes"`
 	FileList   []mcpFileResult `json:"fileList,omitempty"`
 }
@@ -186,6 +192,7 @@ type mcpFileResult struct {
 	Blank      int64  `json:"blank"`
 	Complexity int64  `json:"complexity"`
 	Cognitive  int64  `json:"cognitive"`
+	Tests      int64  `json:"tests"`
 	Bytes      int64  `json:"bytes"`
 }
 
@@ -197,6 +204,7 @@ type mcpTotals struct {
 	Blank      int64 `json:"blank"`
 	Complexity int64 `json:"complexity"`
 	Cognitive  int64 `json:"cognitive"`
+	Tests      int64 `json:"tests"`
 	Bytes      int64 `json:"bytes"`
 }
 
@@ -307,6 +315,13 @@ func mcpAnalyzeHandler(ctx context.Context, request mcp.CallToolRequest) (*mcp.C
 		processor.Cognitive = false
 	}
 
+	if tests, ok := args["tests"].(bool); ok && tests {
+		processor.Tests = true
+	} else {
+		processor.Tests = false
+	}
+	processor.TestPatterns = nil
+
 	if locomo, ok := args["locomo"].(bool); ok && locomo {
 		processor.Locomo = true
 	} else {
@@ -341,6 +356,7 @@ func mcpAnalyzeHandler(ctx context.Context, request mcp.CallToolRequest) (*mcp.C
 			Blank:      l.Blank,
 			Complexity: l.Complexity,
 			Cognitive:  l.Cognitive,
+			Tests:      l.Tests,
 			Bytes:      l.Bytes,
 		}
 
@@ -365,6 +381,7 @@ func mcpAnalyzeHandler(ctx context.Context, request mcp.CallToolRequest) (*mcp.C
 					Blank:      f.Blank,
 					Complexity: f.Complexity,
 					Cognitive:  f.Cognitive,
+					Tests:      f.Tests,
 					Bytes:      f.Bytes,
 				})
 			}
@@ -380,6 +397,7 @@ func mcpAnalyzeHandler(ctx context.Context, request mcp.CallToolRequest) (*mcp.C
 		totals.Complexity += l.Complexity
 		totals.Cognitive += l.Cognitive
 		totals.Bytes += l.Bytes
+		totals.Tests += l.Tests
 	}
 
 	resp := mcpAnalyzeResponse{
@@ -389,6 +407,7 @@ func mcpAnalyzeHandler(ctx context.Context, request mcp.CallToolRequest) (*mcp.C
 		FileCount:  totals.Files,
 		TotalLines: totals.Lines,
 		TotalCode:  totals.Code,
+		TotalTests: totals.Tests,
 	}
 
 	// COCOMO estimate
@@ -575,6 +594,10 @@ func sortFileJobs(files []*processor.FileJob) {
 	case "complexity", "complexitys":
 		slices.SortFunc(files, func(a, b *processor.FileJob) int {
 			return cmp.Compare(b.Complexity, a.Complexity)
+		})
+	case "test", "tests":
+		slices.SortFunc(files, func(a, b *processor.FileJob) int {
+			return cmp.Compare(b.Tests, a.Tests)
 		})
 	case "byte", "bytes":
 		slices.SortFunc(files, func(a, b *processor.FileJob) int {

@@ -40,6 +40,8 @@ func resetHistoryFlagState(t *testing.T) {
 		SLOCCountFormat        bool
 		NoLarge                bool
 		SortBy                 string
+		Tests                  bool
+		TestPatterns           []string
 	}{
 		Hotspots, ByAuthor, Timeline,
 		HistoryDepth, HistoryBuckets,
@@ -50,6 +52,8 @@ func resetHistoryFlagState(t *testing.T) {
 		IgnoreMinifiedGenerate, IgnoreMinified, IgnoreGenerated,
 		Cocomo, Locomo, CostComparison, SLOCCountFormat, NoLarge,
 		SortBy,
+		Tests,
+		append([]string(nil), TestPatterns...),
 	}
 
 	Hotspots, ByAuthor, Timeline = false, false, false
@@ -61,6 +65,7 @@ func resetHistoryFlagState(t *testing.T) {
 	IgnoreMinifiedGenerate, IgnoreMinified, IgnoreGenerated = false, false, false
 	Cocomo, Locomo, CostComparison, SLOCCountFormat, NoLarge = false, false, false, false, false
 	SortBy = "files"
+	Tests, TestPatterns = false, nil
 
 	t.Cleanup(func() {
 		Hotspots, ByAuthor, Timeline = saved.Hotspots, saved.ByAuthor, saved.Timeline
@@ -72,6 +77,7 @@ func resetHistoryFlagState(t *testing.T) {
 		IgnoreMinifiedGenerate, IgnoreMinified, IgnoreGenerated = saved.IgnoreMinifiedGenerate, saved.IgnoreMinified, saved.IgnoreGenerated
 		Cocomo, Locomo, CostComparison, SLOCCountFormat, NoLarge = saved.Cocomo, saved.Locomo, saved.CostComparison, saved.SLOCCountFormat, saved.NoLarge
 		SortBy = saved.SortBy
+		Tests, TestPatterns = saved.Tests, saved.TestPatterns
 	})
 }
 
@@ -226,6 +232,30 @@ func TestValidateCleanInputProducesNoWarnings(t *testing.T) {
 
 	if buf.Len() != 0 {
 		t.Errorf("expected no warnings for clean input, got: %q", buf.String())
+	}
+}
+
+func TestValidateWarnsOnTests(t *testing.T) {
+	resetHistoryFlagState(t)
+	Hotspots = true
+	Tests = true
+
+	var buf bytes.Buffer
+	if err := validateHistoryFlags(&buf); err != nil {
+		t.Fatalf("unexpected error: %s", err.Error())
+	}
+	if !strings.Contains(buf.String(), "--tests") {
+		t.Errorf("expected --tests in ignored list, got: %q", buf.String())
+	}
+
+	// A pattern implies the flag, and it is the pattern the user typed.
+	TestPatterns = []string{"integration/"}
+	buf.Reset()
+	if err := validateHistoryFlags(&buf); err != nil {
+		t.Fatalf("unexpected error: %s", err.Error())
+	}
+	if !strings.Contains(buf.String(), "--test-pattern") || strings.Contains(buf.String(), "--tests") {
+		t.Errorf("expected --test-pattern alone in ignored list, got: %q", buf.String())
 	}
 }
 

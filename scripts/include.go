@@ -63,6 +63,14 @@ func loadLanguages() (map[string]processor.Language, error) {
 						return nil, fmt.Errorf("invalid heuristic regex %q for language '%s' in file '%s': %v", h.Pattern, name, f.Name(), err)
 					}
 				}
+
+				// and that every test file pattern is one the matcher can
+				// read, for the same reason
+				for _, pattern := range lang.TestFiles {
+					if err := processor.ValidateTestPattern(pattern); err != nil {
+						return nil, fmt.Errorf("invalid testfiles pattern %q for language '%s' in file '%s': %v", pattern, name, f.Name(), err)
+					}
+				}
 			}
 
 			maps.Insert(langs, maps.All(data))

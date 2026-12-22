@@ -43,6 +43,8 @@ func ProcessResult() ([]LanguageSummary, error) {
 		}
 	}
 
+	setTestRoots(dirPaths, filePaths)
+
 	SortBy = strings.ToLower(SortBy)
 	ctx := processorContext{remap: newRemapConfig(RemapAll, RemapUnknown)}
 

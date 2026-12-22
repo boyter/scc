@@ -336,6 +336,9 @@ func registerFlags(flags *pflag.FlagSet, b *flagBindings) {
 	flags.BoolVarP(boolVar(&processor.UlocMode), "uloc", "u", false, "calculate the number of unique lines of code (ULOC) for the project")
 	flags.BoolVarP(boolVar(&processor.Dryness), "dryness", "a", false, "calculate the DRYness of the project (implies --uloc)")
 	flags.BoolVar(boolVar(&processor.Cognitive), "cognitive", false, "calculate cognitive (nesting-weighted) complexity")
+	flags.BoolVar(boolVar(&processor.Tests), "tests", false, "count the lines of code that belong to tests, shown as a Tests column that is a part of Code")
+	flags.StringArrayVar(sliceVar(&processor.TestPatterns), "test-pattern", nil, "count files matching a glob as tests on top of the built-in conventions, repeatable; "+
+		"matched against the file name, or with a trailing / against a directory name (implies --tests) [e.g. *.e2e.ts or integration/]")
 	flags.BoolVar(boolVar(&processor.DisableCheckBinary), "binary", false, "disable binary file detection")
 	flags.BoolVar(boolVar(&processor.Files), "by-file", false, "display output for every file")
 	flags.BoolVar(boolVar(&processor.Ci), "ci", false, "enable CI output settings where stdout is ASCII")
@@ -431,7 +434,7 @@ func registerFlags(flags *pflag.FlagSet, b *flagBindings) {
 	flags.StringArrayVarP(sliceVar(&processor.Exclude), "not-match", "M", []string{}, "ignore files and directories matching regular expression")
 	// Write flag: bound via b so config can never reach the real var.
 	flags.StringVarP(b.output, "output", "o", "", "output filename (default stdout)")
-	flags.StringVarP(strVar(&processor.SortBy), "sort", "s", "files", "column to sort by [files, name, lines, blanks, code, comments, complexity]")
+	flags.StringVarP(strVar(&processor.SortBy), "sort", "s", "files", "column to sort by [files, name, lines, blanks, code, comments, complexity, tests]")
 	flags.BoolVarP(boolVar(&processor.Trace), "trace", "t", false, "enable trace output (not recommended when processing multiple files)")
 	flags.BoolVarP(boolVar(&processor.Verbose), "verbose", "v", false, "verbose output")
 	flags.BoolVarP(boolVar(&processor.More), "wide", "w", false, "wider output with additional statistics (overrides --no-complexity)")
