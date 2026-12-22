@@ -5,6 +5,8 @@ package processor
 import (
 	"strings"
 	"testing"
+
+	jsoniter "github.com/json-iterator/go"
 )
 
 // testsFixtureChan returns a closed channel with a Go file, its test and a Rust
@@ -288,5 +290,209 @@ func TestSortByTests(t *testing.T) {
 	sortSummaryFiles(&summary)
 	if summary.Files[0].Location != "b_test.go" {
 		t.Errorf("files not sorted by tests: %s first", summary.Files[0].Location)
+	}
+}
+
+func TestToJSONTests(t *testing.T) {
+	testsOutput(t, true)
+	Files = true
+	Percent = true
+
+	res := toJSON(testsFixtureChan())
+
+	var languages []map[string]any
+	if err := jsoniter.Unmarshal([]byte(res), &languages); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, res)
+	}
+
+	for _, language := range languages {
+		want := map[string]float64{"Go": 800, "Rust": 150}[language["Name"].(string)]
+		if got, ok := language["Tests"].(float64); !ok || got != want {
+			t.Errorf("%s: Tests = %v, want %v", language["Name"], language["Tests"], want)
+		}
+		if _, ok := language["TestPercent"].(float64); !ok {
+			t.Errorf("%s: TestPercent missing under --percent", language["Name"])
+		}
+		for _, file := range language["Files"].([]any) {
+			if _, ok := file.(map[string]any)["Tests"]; !ok {
+				t.Errorf("%s: a file has no Tests key under --tests", language["Name"])
+			}
+		}
+	}
+
+	// A file with no tests in it still says so, rather than dropping the key.
+	if !strings.Contains(res, `"Tests":0`) {
+		t.Errorf("a zero Tests was dropped from the JSON:\n%s", res)
+	}
+}
+
+// Without the flag the JSON has no trace of the metric, whatever the other
+// gated field is doing, and with it the other gated field is still gated.
+func TestToJSONTestsGating(t *testing.T) {
+	cases := []struct {
+		tests, cognitive bool
+	}{
+		{false, false},
+		{false, true},
+		{true, false},
+		{true, true},
+	}
+
+	for _, c := range cases {
+		testsOutput(t, c.tests)
+		Cognitive = c.cognitive
+		Files = true
+		Percent = true
+
+		for name, res := range map[string]string{"json": toJSON(testsFixtureChan()), "json2": toJSON2(testsFixtureChan())} {
+			if got := strings.Contains(res, `"Tests"`); got != c.tests {
+				t.Errorf("%s tests=%t cognitive=%t: Tests key present = %t", name, c.tests, c.cognitive, got)
+			}
+			if got := strings.Contains(res, `"TestPercent"`); got != c.tests {
+				t.Errorf("%s tests=%t cognitive=%t: TestPercent key present = %t", name, c.tests, c.cognitive, got)
+			}
+			if got := strings.Contains(res, `"Cognitive"`); got != c.cognitive {
+				t.Errorf("%s tests=%t cognitive=%t: Cognitive key present = %t", name, c.tests, c.cognitive, got)
+			}
+		}
+	}
+}
+
+func TestToCSVTests(t *testing.T) {
+	testsOutput(t, true)
+
+	want := "Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC,Tests\n" +
+		"Go,2500,2000,300,200,100,50000,2,0,800\n" +
+		"Rust,600,500,60,40,20,10000,1,0,150\n"
+	if got := toCSV(testsFixtureChan()); got != want {
+		t.Errorf("csv summary with tests:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+
+	// After Cognitive where both are on, so neither moves a column that was
+	// already there.
+	Cognitive = true
+	if got := toCSV(testsFixtureChan()); !strings.HasPrefix(got, "Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC,Cognitive,Tests\nGo,2500,2000,300,200,100,50000,2,0,0,800\n") {
+		t.Errorf("csv summary with cognitive and tests:\n%s", got)
+	}
+	Cognitive = false
+
+	Files = true
+	SortBy = "tests"
+	want = "Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC,Tests\n" +
+		"Go,main_test.go,main_test.go,1000,800,100,100,10,20000,0,800\n" +
+		"Rust,src/lib.rs,lib.rs,600,500,60,40,20,10000,0,150\n" +
+		"Go,main.go,main.go,1500,1200,200,100,90,30000,0,0\n"
+	if got := toCSV(testsFixtureChan()); got != want {
+		t.Errorf("csv files with tests, sorted by tests:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+
+	Cognitive = true
+	if got := toCSV(testsFixtureChan()); !strings.HasPrefix(got, "Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC,Cognitive,Tests\nGo,main_test.go,main_test.go,1000,800,100,100,10,20000,0,0,800\n") {
+		t.Errorf("csv files with cognitive and tests, sorted by tests:\n%s", got)
+	}
+}
+
+func TestToCSVTestsDisabledParity(t *testing.T) {
+	testsOutput(t, false)
+
+	if got := toCSV(testsFixtureChan()); strings.Contains(got, "Tests") || !strings.HasPrefix(got, "Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC\nGo,2500,2000,300,200,100,50000,2,0\n") {
+		t.Errorf("csv summary changed while tests is off:\n%s", got)
+	}
+
+	// Sorting by a column that is not there falls back to the name.
+	Files = true
+	SortBy = "tests"
+	if got := toCSV(testsFixtureChan()); !strings.Contains(got, "\nRust,src/lib.rs,lib.rs,600,500,60,40,20,10000,0\nGo,main.go,main.go,") {
+		t.Errorf("csv files sorted by tests while tests is off:\n%s", got)
+	}
+}
+
+func TestToSQLTests(t *testing.T) {
+	testsOutput(t, true)
+
+	res := toSql(testsFixtureChan())
+	if !strings.Contains(res, "nTests        integer") {
+		t.Errorf("sql schema has no nTests column:\n%s", res)
+	}
+	if !strings.Contains(res, "'main_test.go', 20000, 100, 100, 800, 10, 0, 800);") {
+		t.Errorf("sql insert has no tests value:\n%s", res)
+	}
+
+	// The columns are declared and filled in the same order.
+	Cognitive = true
+	res = toSql(testsFixtureChan())
+	if strings.Index(res, "nCognitive") > strings.Index(res, "nTests") {
+		t.Errorf("nTests is declared before nCognitive:\n%s", res)
+	}
+	if !strings.Contains(res, "'main_test.go', 20000, 100, 100, 800, 10, 0, 0, 800);") {
+		t.Errorf("sql insert with cognitive and tests:\n%s", res)
+	}
+}
+
+func TestToSQLTestsDisabledParity(t *testing.T) {
+	testsOutput(t, false)
+
+	res := toSql(testsFixtureChan())
+	if strings.Contains(res, "nTests") {
+		t.Errorf("sql schema leaked nTests while disabled:\n%s", res)
+	}
+	if !strings.Contains(res, "'main_test.go', 20000, 100, 100, 800, 10, 0);") {
+		t.Errorf("sql insert changed while tests is off:\n%s", res)
+	}
+}
+
+func TestToOpenMetricsTests(t *testing.T) {
+	testsOutput(t, true)
+
+	res := toOpenMetrics(testsFixtureChan())
+	for _, want := range []string{
+		"# TYPE scc_tests gauge\n",
+		"scc_tests{language=\"Go\"} 800\n",
+		"scc_tests{language=\"Rust\"} 150\n",
+	} {
+		if !strings.Contains(res, want) {
+			t.Errorf("openmetrics is missing %q:\n%s", want, res)
+		}
+	}
+
+	Files = true
+	res = toOpenMetrics(testsFixtureChan())
+	if !strings.Contains(res, "scc_tests{language=\"Rust\",file=\"src/lib.rs\"} 150\n") {
+		t.Errorf("openmetrics by file is missing the tests of a file:\n%s", res)
+	}
+
+	Tests = false
+	Files = false
+	if res := toOpenMetrics(testsFixtureChan()); strings.Contains(res, "scc_tests") {
+		t.Errorf("openmetrics leaked scc_tests while disabled:\n%s", res)
+	}
+	Files = true
+	if res := toOpenMetrics(testsFixtureChan()); strings.Contains(res, "scc_tests") {
+		t.Errorf("openmetrics by file leaked scc_tests while disabled:\n%s", res)
+	}
+}
+
+func TestToHTMLTableTests(t *testing.T) {
+	testsOutput(t, true)
+	Files = true
+	Cocomo = false
+
+	res := toHtmlTable(testsFixtureChan())
+	for _, want := range []string{
+		"<th>Code</th>\n\t\t<th>Tests</th>\n\t\t<th>Complexity</th>",
+		"<th>2000</th>\n\t\t<th>800</th>\n\t\t<th>100</th>",
+		"<td>800</td>\n\t\t<td>800</td>\n\t\t<td>10</td>",
+		"<th>2500</th>\n\t\t<th>950</th>\n\t\t<th>120</th>",
+		`<th colspan="10">`,
+	} {
+		if !strings.Contains(res, want) {
+			t.Errorf("html table is missing %q:\n%s", want, res)
+		}
+	}
+
+	Tests = false
+	res = toHtmlTable(testsFixtureChan())
+	if strings.Contains(res, "Tests") || !strings.Contains(res, `<th colspan="9">`) || !strings.Contains(res, "<th>Code</th>\n\t\t<th>Complexity</th>") {
+		t.Errorf("html table changed while tests is off:\n%s", res)
 	}
 }

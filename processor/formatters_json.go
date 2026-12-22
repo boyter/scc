@@ -7,11 +7,12 @@ import (
 )
 
 func addLanguagePercentages(language []LanguageSummary) {
-	var sumFiles, sumLines, sumCode, sumComment, sumBlank, sumComplexity, sumBytes int64
+	var sumFiles, sumLines, sumCode, sumTests, sumComment, sumBlank, sumComplexity, sumBytes int64
 	for _, l := range language {
 		sumFiles += l.Count
 		sumLines += l.Lines
 		sumCode += l.Code
+		sumTests += l.Tests
 		sumComment += l.Comment
 		sumBlank += l.Blank
 		sumComplexity += l.Complexity
@@ -30,6 +31,9 @@ func addLanguagePercentages(language []LanguageSummary) {
 		language[i].FilePercent = percent(language[i].Count, sumFiles)
 		language[i].LinePercent = percent(language[i].Lines, sumLines)
 		language[i].CodePercent = percent(language[i].Code, sumCode)
+		if Tests {
+			language[i].TestPercent = percent(language[i].Tests, sumTests)
+		}
 		language[i].CommentPercent = percent(language[i].Comment, sumComment)
 		language[i].BlankPercent = percent(language[i].Blank, sumBlank)
 		language[i].ComplexityPercent = percent(language[i].Complexity, sumComplexity)

@@ -301,6 +301,7 @@ type LanguageSummary struct {
 	LineLength         []int
 	ULOC               int
 	CodePercent        *float64 `json:",omitempty"`
+	TestPercent        *float64 `json:",omitempty"`
 	CommentPercent     *float64 `json:",omitempty"`
 	BlankPercent       *float64 `json:",omitempty"`
 	LinePercent        *float64 `json:",omitempty"`
