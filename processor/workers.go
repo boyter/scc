@@ -1419,6 +1419,12 @@ func CountStats(fileJob *FileJob) {
 		return
 	}
 
+	// Before the language is renamed below, because what a language calls a
+	// test is looked up under the name it was counted as.
+	if Tests {
+		countTests(fileJob)
+	}
+
 	if UlocMode {
 		uloc := map[string]struct{}{}
 		for l := range fileJob.reportedLines() {
