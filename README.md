@@ -398,8 +398,10 @@ Flags:
       --report-title string                 override the repo name shown in the report banner
       --size-unit string                    set size unit [si, binary, mixed, xkcd-kb, xkcd-kelly, xkcd-imaginary, xkcd-intel, xkcd-drive, xkcd-bakers] (default "si")
       --sloccount-format                    print a more SLOCCount like COCOMO calculation
-  -s, --sort string                         column to sort by [files, name, lines, blanks, code, comments, complexity] (default "files")
+  -s, --sort string                         column to sort by [files, name, lines, blanks, code, comments, complexity, tests] (default "files")
       --sql-project string                  use supplied name as the project identifier for the current run. Only valid with the --format sql or sql-insert option
+      --test-pattern stringArray            count files matching a glob as tests on top of the built-in conventions, repeatable; matched against the file name, or with a trailing / against a directory name (implies --tests) [e.g. *.e2e.ts or integration/]
+      --tests                               count the lines of code that belong to tests, shown as a Tests column that is a part of Code
       --timeline                            render an over-time view of recent git history; with --by-author runs the author timeline, alone runs the languages timeline
   -t, --trace                               enable trace output (not recommended when processing multiple files)
   -u, --uloc                                calculate the number of unique lines of code (ULOC) for the project

@@ -1265,6 +1265,9 @@ func Process() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+		// The history reports have no tests column, and with the flag left on
+		// their breaks would be drawn for a table that has one.
+		Tests = false
 	}
 
 	if Hotspots {
