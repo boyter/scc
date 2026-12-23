@@ -1,0 +1,42 @@
+#!/usr/bin/env blood
+namespace sample
+
+/// Limits the total, in points.
+const LIMIT: u64 = 100
+
+struct TooBig { n: u64 }
+
+fn checked(n: u64) -> u64 fails { TooBig } {
+    if n > LIMIT || n == 13 {
+        fail TooBig { n }
+    }
+    n
+}
+
+fn total(xs: Vec<u64>) -> u64 fails { TooBig } {
+    let sum: u64 = 0
+    for x in xs {
+        sum += checked(x)? // propagates TooBig
+    }
+    sum
+}
+
+fn separators(s: str) -> u64 {
+    loop (i: u64 = 0, n: u64 = 0) {
+        if i >= s.len() { break n }
+        let hit = match s.byte(i) { '"' => true, '/' => true, _ => false }
+        continue(i + 1, if hit { n + 1 } else { n })
+    }
+}
+
+test "totals" {
+    let sum = try { total([1, 2, 3])? } catch { TooBig { n } => n }
+    let raw = r#"a "quoted" // path\"#
+    let block = """
+        // not a comment
+
+        sum is ${sum}
+        """
+    assert sum == 6 && separators(raw) == 4
+    assert block.contains("// not a comment")
+}
