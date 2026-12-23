@@ -211,6 +211,9 @@ func (b *fileJobBuilder) newFileJobGuessed(path, name string, fileInfo os.FileIn
 		if symPath != "" {
 			realPath = symPath
 		}
+		// The walker always joins with / while arguments and resolved symlinks
+		// use \ on Windows, so compare them in one form.
+		realPath = filepath.FromSlash(realPath)
 		if _, exists := visitedPaths.LoadOrStore(realPath, true); exists {
 			printWarnF("skipping already processed file: %s", realPath)
 			return nil
