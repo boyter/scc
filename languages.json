@@ -785,6 +785,69 @@
     "multi_line": [["{{--", "--}}"], ["<!--", "-->"]],
     "quotes": []
   },
+  "Blood": {
+    "complexitychecks": [
+      "for ",
+      "for(",
+      "if ",
+      "if(",
+      "while ",
+      "while(",
+      "loop ",
+      "loop(",
+      "loop{",
+      "else ",
+      "else{",
+      "match ",
+      "match(",
+      "catch ",
+      "catch{",
+      "|| ",
+      "&& ",
+      "!= ",
+      "== "
+    ],
+    "complexitychecks_postfix": ["?", "??"],
+    "complexitychecks_postfix_excludes": ["?Discard"],
+    "extensions": ["blood"],
+    "line_comment": ["//"],
+    "multi_line": [],
+    "quotes": [
+      {
+        "end": "\"",
+        "ignoreEscape": true,
+        "start": "r\""
+      },
+      {
+        "end": "\"#",
+        "ignoreEscape": true,
+        "start": "r#\""
+      },
+      {
+        "end": "\"##",
+        "ignoreEscape": true,
+        "start": "r##\""
+      },
+      {
+        "end": "\"###",
+        "ignoreEscape": true,
+        "start": "r###\""
+      },
+      {
+        "end": "\"\"\"",
+        "start": "\"\"\""
+      },
+      {
+        "end": "\"",
+        "start": "\""
+      },
+      {
+        "end": "'",
+        "start": "'"
+      }
+    ],
+    "shebangs": ["blood"]
+  },
   "Blueprint": {
     "complexitychecks": [],
     "extensions": ["blp"],
