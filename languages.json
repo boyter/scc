@@ -650,7 +650,7 @@
       "== "
     ],
     "extensions": ["bat", "btm", "cmd"],
-    "line_comment": ["REM", "::"],
+    "line_comment": ["REM", "@REM", "::"],
     "caseinsensitive": true,
     "multi_line": [],
     "quotes": []
