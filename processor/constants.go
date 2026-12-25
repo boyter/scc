@@ -1318,6 +1318,7 @@ var languageDatabase = map[string]Language{
 	"Batch": {
 		LineComment: []string{
 			"REM",
+			"@REM",
 			"::",
 		},
 		ComplexityChecks: []string{
