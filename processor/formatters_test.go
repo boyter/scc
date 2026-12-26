@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mattn/go-runewidth"
+	"go.yaml.in/yaml/v2"
 )
 
 func TestCalculateCocomo(t *testing.T) {
@@ -543,8 +544,14 @@ func TestToYAMLEmpty(t *testing.T) {
 	close(inputChan)
 	res := toClocYAML(inputChan)
 
-	if !strings.Contains(res, "{}") || !strings.Contains(res, "header:") || !strings.Contains(res, "n_files: 0") {
-		t.Error("Expected empty Cloc YAML return", res)
+	var report map[string]map[string]any
+	if err := yaml.Unmarshal([]byte(res), &report); err != nil {
+		t.Fatalf("Invalid cloc YAML: %v\n%s", err, res)
+	}
+	if len(report) != 2 || report["header"]["n_files"] != 0 || report["header"]["n_lines"] != 0 ||
+		report["SUM"]["nFiles"] != 0 || report["SUM"]["code"] != 0 ||
+		report["SUM"]["comment"] != 0 || report["SUM"]["blank"] != 0 {
+		t.Errorf("Expected only a header and SUM with zero counts, got:\n%s", res)
 	}
 }
 

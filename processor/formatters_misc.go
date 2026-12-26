@@ -193,7 +193,11 @@ func toClocYAML(input chan *FileJob) string {
 
 	reportYaml, _ := yaml.Marshal(reportStart)
 	sumYaml, _ := yaml.Marshal(reportEnd)
-	languageYaml, _ := yaml.Marshal(langs)
+	// An empty map marshals to "{}", which cannot stand between header and SUM.
+	var languageYaml []byte
+	if len(langs) > 0 {
+		languageYaml, _ = yaml.Marshal(langs)
+	}
 	yamlString := "# https://github.com/boyter/scc/\n" + string(reportYaml) + string(languageYaml) + string(sumYaml)
 
 	printDebugF("milliseconds to build formatted string: %d", makeTimestampMilli()-startTime)
