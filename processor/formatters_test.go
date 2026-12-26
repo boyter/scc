@@ -181,6 +181,26 @@ func TestSortSummaryFiles(t *testing.T) {
 	}
 }
 
+func TestSortSummaryFilesBytes(t *testing.T) {
+	summary := LanguageSummary{
+		Name: "Go",
+		Files: []*FileJob{
+			{Location: "lines.go", Lines: 100, Bytes: 10},
+			{Location: "bytes.go", Lines: 1, Bytes: 1000},
+		},
+	}
+
+	for _, val := range []string{"byte", "bytes"} {
+		SortBy = val
+		sortSummaryFiles(&summary)
+
+		if summary.Files[0].Location != "bytes.go" {
+			t.Error("Sorting on bytes failed", val)
+		}
+	}
+	SortBy = ""
+}
+
 func TestSortSummaryFilesName(t *testing.T) {
 	goFiles := []*FileJob{}
 	goFiles = append(goFiles, &FileJob{
