@@ -55,6 +55,10 @@ func sortSummaryFiles(summary *LanguageSummary) {
 		slices.SortFunc(summary.Files, func(a, b *FileJob) int {
 			return cmp.Compare(b.Comment, a.Comment)
 		})
+	case "byte", "bytes":
+		slices.SortFunc(summary.Files, func(a, b *FileJob) int {
+			return cmp.Compare(b.Bytes, a.Bytes)
+		})
 	case "complexity", "complexitys", "comp":
 		slices.SortFunc(summary.Files, func(a, b *FileJob) int {
 			return cmp.Compare(activeComplexity(b.Complexity, b.Cognitive), activeComplexity(a.Complexity, a.Cognitive))
