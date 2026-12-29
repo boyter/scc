@@ -1580,28 +1580,47 @@
       "switch ",
       "case ",
       "otherwise ",
+      "Otherwise ",
+      "OTHERWISE ",
       "begin sequence ",
+      "Begin Sequence ",
+      "BEGIN SEQUENCE ",
       "end sequence ",
+      "End Sequence ",
+      "END SEQUENCE ",
       "begin sequence(",
+      "Begin Sequence(",
+      "BEGIN SEQUENCE(",
       "try ",
       "catch ",
       "finally ",
-      "|| ",
-      "&& ",
+      ".and.",
+      ".or.",
       "!= ",
       "== "
     ],
+    "caseinsensitive": true,
     "extensions": ["prg", "ch"],
     "line_comment": ["//", "&&"],
     "multi_line": [["/*", "*/"]],
     "quotes": [
       {
         "end": "\"",
+        "ignoreEscape": true,
         "start": "\""
       },
       {
         "end": "'",
+        "ignoreEscape": true,
         "start": "'"
+      },
+      {
+        "end": "\"",
+        "start": "e\""
+      },
+      {
+        "end": "\"",
+        "start": "E\""
       }
     ]
   },

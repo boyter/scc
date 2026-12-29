@@ -1942,6 +1942,8 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 	overridden := customOverriddenNames[fileJob.Language]
 	rpg := !overridden && (fileJob.Language == "RPG" || fileJob.Language == "RPGLE" || fileJob.Language == "SQLRPGLE")
 	cobol := !overridden && fileJob.Language == "COBOL"
+	clipper := !overridden && fileJob.Language == "Clipper"
+	clipperContinued := false
 	fixedColumns := cobol || (!overridden && fileJob.Language == "IBM i DDS") || (rpg && (fileJob.Language == "RPG" || !rpgFullyFree(content[bomSkip:])))
 	sequenceColumns := 5
 	if cobol {
@@ -1959,6 +1961,9 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 		if index == lineStart {
 			if cobol {
 				nextFixed, formatChanged = cobolSourceFormat(content[index:])
+			}
+			if clipper && currentState == SBlank && !clipperContinued && clipperCommentLine(content[index:]) {
+				currentState = SComment
 			}
 			if rpg && (index != bomSkip || fixedColumns) && bytes.HasPrefix(content[index:], []byte("**")) {
 				rpgData = true
@@ -2038,6 +2043,9 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 					endComments,
 					langFeatures,
 				)
+				if clipper && currentState == SCommentCode {
+					clipperContinued = clipperContinues(content[lineStart:index])
+				}
 			case SString:
 				index, currentState = stringState(fileJob, index, endPoint, endString, currentState, ignoreEscape, langFeatures.Escape, langFeatures.DoubledQuote, langFeatures.CloserEscapes)
 			case SDocString:
@@ -2125,7 +2133,10 @@ func countLoopGeneric(fileJob *FileJob, langFeatures LanguageFeature, bomSkip, e
 			if cobol && formatChanged {
 				fixedColumns = nextFixed
 			}
-			if Cognitive || fixedColumns || rpg || cobol {
+			if clipper && currentState != SCommentCode {
+				clipperContinued = currentState == SCode && clipperContinues(content[lineStart:index+1])
+			}
+			if Cognitive || fixedColumns || rpg || cobol || clipper {
 				lineStart = index + 1
 				needIndent = true
 			}

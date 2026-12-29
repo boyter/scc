@@ -1823,6 +1823,10 @@ The `*>` inline comment marker is recognized outside quoted literals.
 the format for subsequent records. COBOL source containing NUL bytes is skipped
 by normal binary detection; use `--binary` to include it deliberately.
 
+Clipper opens a comment with `*` or `NOTE` only at the start of a statement.
+Anywhere else, including the start of a line that continues a statement after
+`;`, a `*` is a multiplication and counts as code.
+
 ### Issues
 
 Its possible that you may see the counts vary between runs. This usually means one of two things. Either something is changing or locking the files under scc, or that you are hitting ulimit restrictions. To change the ulimit see the following links.
