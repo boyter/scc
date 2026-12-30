@@ -1467,11 +1467,12 @@ func CountStats(fileJob *FileJob) {
 		uloc := map[string]struct{}{}
 		for l := range fileJob.reportedLines() {
 			uloc[l] = struct{}{}
+			if MaxMean {
+				fileJob.LineLength = append(fileJob.LineLength, len(l))
+			}
 		}
 		fileJob.Uloc = len(uloc)
-	}
-
-	if MaxMean {
+	} else if MaxMean {
 		for l := range fileJob.reportedLines() {
 			fileJob.LineLength = append(fileJob.LineLength, len(l))
 		}
@@ -1863,16 +1864,16 @@ func (ctx processorContext) processFile(job *FileJob) bool {
 	// This needs to be at the end so we can ensure duplicate detection et.al run first
 	// avoiding inflating the counts
 	if UlocMode {
+		lines := job.reportedLines()
 		ulocMutex.Lock()
-
-		for l := range job.reportedLines() {
-			ulocGlobalCount[l] = struct{}{}
-
-			_, ok := ulocLanguageCount[job.Language]
-			if !ok {
-				ulocLanguageCount[job.Language] = map[string]struct{}{}
+		languageLines := ulocLanguageCount[job.Language]
+		for l := range lines {
+			if languageLines == nil {
+				languageLines = make(map[string]struct{})
+				ulocLanguageCount[job.Language] = languageLines
 			}
-			ulocLanguageCount[job.Language][l] = struct{}{}
+			ulocGlobalCount[l] = struct{}{}
+			languageLines[l] = struct{}{}
 		}
 		ulocMutex.Unlock()
 	}

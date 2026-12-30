@@ -1476,7 +1476,6 @@ const n = 1;
 	})
 	t.Run("unique lines and lengths", func(t *testing.T) {
 		previousUloc, previousMaxMean := UlocMode, MaxMean
-		UlocMode, MaxMean = true, true
 		t.Cleanup(func() { UlocMode, MaxMean = previousUloc, previousMaxMean })
 		for _, tc := range []struct {
 			content string
@@ -1492,11 +1491,22 @@ const n = 1;
 		} {
 			for _, specialised := range []bool{false, true} {
 				SpecialisedCounters = specialised
-				job := FileJob{Language: "C"}
-				job.SetContent(tc.content)
-				CountStats(&job)
-				if job.Lines != tc.lines || job.Uloc != tc.unique || !reflect.DeepEqual(job.LineLength, tc.lengths) {
-					t.Errorf("%q, specialised=%t: got %d lines, %d unique, lengths %v", tc.content, specialised, job.Lines, job.Uloc, job.LineLength)
+				for _, flags := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+					UlocMode, MaxMean = flags[0], flags[1]
+					var unique int
+					var lengths []int
+					if UlocMode {
+						unique = tc.unique
+					}
+					if MaxMean {
+						lengths = tc.lengths
+					}
+					job := FileJob{Language: "C"}
+					job.SetContent(tc.content)
+					CountStats(&job)
+					if job.Lines != tc.lines || job.Uloc != unique || !reflect.DeepEqual(job.LineLength, lengths) {
+						t.Errorf("%q, specialised=%t, ULOC=%t, max-mean=%t: got %d lines, %d unique, lengths %v", tc.content, specialised, UlocMode, MaxMean, job.Lines, job.Uloc, job.LineLength)
+					}
 				}
 			}
 		}
