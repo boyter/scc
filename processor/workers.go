@@ -1866,11 +1866,12 @@ func (ctx processorContext) processFile(job *FileJob) bool {
 	if UlocMode {
 		lines := job.reportedLines()
 		ulocMutex.Lock()
-		languageLines := ulocLanguageCount[job.Language]
+		languageLines, exists := ulocLanguageCount[job.Language]
 		for l := range lines {
-			if languageLines == nil {
+			if !exists {
 				languageLines = make(map[string]struct{})
 				ulocLanguageCount[job.Language] = languageLines
+				exists = true
 			}
 			ulocGlobalCount[l] = struct{}{}
 			languageLines[l] = struct{}{}
