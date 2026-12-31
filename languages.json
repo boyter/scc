@@ -567,6 +567,27 @@
     "multi_line": [],
     "quotes": []
   },
+  "BAIFAI": {
+    "complexitychecks": [
+      "(if ",
+      "(case ",
+      "(match ",
+      "(fold ",
+      "(& ",
+      "(| ",
+      "(== ",
+      "(!= "
+    ],
+    "extensions": ["bfc", "bfp"],
+    "line_comment": [";"],
+    "multi_line": [],
+    "quotes": [
+      {
+        "end": "\"",
+        "start": "\""
+      }
+    ]
+  },
   "BASH": {
     "heredoc": true,
     "complexitychecks": [

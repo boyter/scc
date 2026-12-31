@@ -1199,6 +1199,47 @@ var languageDatabase = map[string]Language{
 		FileNames:       []string{},
 		SheBangs:        []string{},
 	},
+	"BAIFAI": {
+		LineComment: []string{
+			";",
+		},
+		ComplexityChecks: []string{
+			"(if ",
+			"(case ",
+			"(match ",
+			"(fold ",
+			"(& ",
+			"(| ",
+			"(== ",
+			"(!= ",
+		},
+		Extensions: []string{
+			"bfc",
+			"bfp",
+		},
+		ExtensionFile: false,
+		MultiLine:     [][]string{},
+		Quotes: []Quote{
+			{
+				Start:        "\"",
+				End:          "\"",
+				IgnoreEscape: false,
+				DocString:    false,
+				Delimited:    false,
+			},
+		},
+		NestedMultiLine: false,
+		LineSplice:      false,
+		Escape:          "",
+		CaseInsensitive: false,
+		CommentIsWord:   false,
+		CodeTokens:      []string{},
+		Heredoc:         false,
+		Keywords:        []string{},
+		Heuristics:      []Heuristic{},
+		FileNames:       []string{},
+		SheBangs:        []string{},
+	},
 	"BASH": {
 		LineComment: []string{
 			"#",

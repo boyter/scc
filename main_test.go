@@ -913,6 +913,7 @@ func TestSpecificLanguages(t *testing.T) {
 		"Arturo",
 		"Astro",
 		"AWK",
+		"BAIFAI",
 		"BASH",
 		"Bean",
 		"Bicep",
