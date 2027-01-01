@@ -54,6 +54,22 @@ func TestHistoryIgnoreSkipsWhatScanSkips(t *testing.T) {
 	}
 }
 
+func TestHistoryIgnoreSkipsIgnoreFiles(t *testing.T) {
+	ProcessConstants()
+	oldCountIgnore := CountIgnore
+	defer func() { CountIgnore = oldCountIgnore }()
+
+	h := &historyIgnore{}
+	for _, count := range []bool{false, true} {
+		CountIgnore = count
+		for _, p := range []string{".gitignore", ".ignore", "web/.gitignore", "web/.ignore"} {
+			if got := h.Skip(p); got == count {
+				t.Errorf("CountIgnore = %v: Skip(%s) = %v, want %v", count, p, got, !count)
+			}
+		}
+	}
+}
+
 func TestSplitDomain(t *testing.T) {
 	cases := []struct {
 		in   string

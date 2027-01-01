@@ -560,7 +560,7 @@ func buildFileChange(change *object.Change, ignore *historyIgnore, cache *blobCl
 		return FileChange{}, false
 	}
 
-	languages, _ := DetectLanguage(path)
+	languages, _ := DetectLanguage(basename(path))
 	if len(languages) == 0 {
 		return FileChange{}, false
 	}
@@ -756,7 +756,7 @@ func (c *blobClassifyCache) classify(hash plumbing.Hash, path string, blob []byt
 // / Blank populated) plus the per-line type vector. ok=false means the file
 // is binary or the language could not be resolved.
 func classifyHistoryBlob(path string, blob []byte) (*FileJob, []LineType, bool) {
-	languages, extension := DetectLanguage(path)
+	languages, extension := DetectLanguage(basename(path))
 	if len(languages) == 0 {
 		return nil, nil, false
 	}

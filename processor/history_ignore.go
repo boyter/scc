@@ -35,13 +35,22 @@ func (h *historyIgnore) Match(p string, isDir bool) bool {
 
 // Skip reports whether the history reports should leave out the file at p:
 // it is ignored by .ignore / .sccignore, or a plain scc run would not count it
-// because of --exclude-dir, -M, or the extension and filename rules.
+// because of --exclude-dir, -M, a missing --count-ignore, or the extension and
+// filename rules.
 func (h *historyIgnore) Skip(p string) bool {
 	if h.Match(p, false) {
 		return true
 	}
-	if _, ok := detectForJob(p, path.Base(p)); !ok {
+	guess, ok := detectForJob(p, path.Base(p))
+	if !ok {
 		return true
+	}
+	if !CountIgnore {
+		for _, l := range guess.language {
+			if l == "ignore" || l == "gitignore" {
+				return true
+			}
+		}
 	}
 	for dir := path.Dir(p); dir != "."; dir = path.Dir(dir) {
 		for _, deny := range PathDenyList {
