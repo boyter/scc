@@ -167,6 +167,53 @@ func TestRunHistorySkipsBinaryAndUnknown(t *testing.T) {
 	}
 }
 
+// Languages known by file name, and #! scripts without an extension, have to be
+// detected from the base name. The full path matches neither below the root.
+func TestRunHistoryDetectsNestedFilesByName(t *testing.T) {
+	saveDepth := HistoryDepth
+	HistoryDepth = 10
+	t.Cleanup(func() { HistoryDepth = saveDepth })
+
+	want := map[string]string{
+		"Makefile":         "Makefile",
+		"build/Makefile":   "Makefile",
+		"v1.2/Makefile":    "Makefile",
+		"build/Dockerfile": "Dockerfile",
+		".ci/Dockerfile":   "Dockerfile",
+		"v1.2/run":         "Python",
+	}
+	dir := makeFixtureRepo(t, []map[string]string{
+		{
+			"Makefile":         "all:\n\techo root\n",
+			"build/Makefile":   "all:\n\techo build\n",
+			"v1.2/Makefile":    "all:\n\techo v1.2\n",
+			"build/Dockerfile": "FROM alpine\nRUN echo build\n",
+			".ci/Dockerfile":   "FROM alpine\nRUN echo ci\n",
+			"v1.2/run":         "#!/usr/bin/env python3\nprint(1)\n",
+		},
+	})
+
+	cap := &captureObserver{}
+	if _, err := runHistory(dir, cap); err != nil {
+		t.Fatalf("runHistory: %v", err)
+	}
+	if len(cap.changes) != 1 {
+		t.Fatalf("expected one Observe call, got %d", len(cap.changes))
+	}
+	changed := map[string]string{}
+	for _, fc := range cap.changes[0] {
+		changed[fc.Path] = fc.Language
+	}
+	for path, language := range want {
+		if changed[path] != language {
+			t.Errorf("change %s: language = %q, want %q", path, changed[path], language)
+		}
+		if got := cap.snapshot.Files[path].Language; got != language {
+			t.Errorf("HEAD snapshot %s: language = %q, want %q", path, got, language)
+		}
+	}
+}
+
 // TestRunHistoryWithoutGitInPath confirms the engine has no shell-out to the
 // git binary by running the walk with PATH stripped to /nonexistent.
 func TestRunHistoryWithoutGitInPath(t *testing.T) {
