@@ -271,10 +271,23 @@ func buildHeuristicPlan(possibleLanguages []string) *heuristicPlan {
 		return id
 	}
 
+	// Where every candidate has heuristics nothing is left for the keyword count,
+	// and a file that no heuristic matched would end up as no language at all.
+	// Count the keywords of all of them in that case.
+	countAll := !slices.ContainsFunc(possibleLanguages, func(lan string) bool {
+		LanguageFeaturesMutex.Lock()
+		defer LanguageFeaturesMutex.Unlock()
+		return len(LanguageFeatures[lan].Heuristics) == 0
+	})
+
 	for _, lan := range possibleLanguages {
 		LanguageFeaturesMutex.Lock()
 		langFeatures := LanguageFeatures[lan]
 		LanguageFeaturesMutex.Unlock()
+
+		if countAll {
+			plan.fallbacks = append(plan.fallbacks, planFallback{name: lan, keywords: langFeatures.KeywordBytes})
+		}
 
 		if len(langFeatures.Heuristics) == 0 {
 			// No heuristics, so this one is settled by counting keywords, and

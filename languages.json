@@ -1958,6 +1958,33 @@
     ],
     "doubledquote": true,
     "extensions": ["v"],
+    "heuristics": [
+      {
+        "pattern": "(?m)^[ \\t]*(?:Require|From[ \\t]+[\\w.]+[ \\t]+(?:Require|Extra))\\b",
+        "literals": ["Require", "From"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?:^|\\s)(?:Proof|Qed|Defined|Admitted|Abort)\\.",
+        "literals": ["Proof.", "Qed.", "Defined.", "Admitted.", "Abort."],
+        "anchored": false
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:Theorem|Lemma|Corollary|Proposition|Fixpoint|CoFixpoint|Inductive|CoInductive|Axiom|Hypothesis|Hypotheses|Conjecture|Ltac|Ltac2|Notation|Goal)[ \\t]+\\S",
+        "literals": ["Theorem", "Lemma", "Corollary", "Proposition", "Fixpoint", "CoFixpoint", "Inductive", "CoInductive", "Axiom", "Hypothesis", "Hypotheses", "Conjecture", "Ltac", "Ltac2", "Notation", "Goal"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:Definition|Example|Record|Class|Instance|Variables?|Parameters?|Let|Program|Canonical|Arguments|Section|End|Module|Import|Export|Print|Coercion)[ \\t][^\\n]*(?::=?|\\.)\\s*$",
+        "literals": ["Definition", "Example", "Record", "Class", "Instance", "Variable", "Parameter", "Let", "Program", "Canonical", "Arguments", "Section", "End", "Module", "Import", "Export", "Print", "Coercion"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:Set|Unset)(?:[ \\t]+[A-Z]\\w*)+(?:[ \\t]+[\\w\"-]+)?\\.",
+        "literals": ["Set", "Unset"],
+        "anchored": true
+      }
+    ],
     "keywords": [
       "Require",
       "Hypothesis",
@@ -8907,6 +8934,38 @@
       "== "
     ],
     "extensions": ["v"],
+    "heuristics": [
+      {
+        "pattern": "(?m)^[ \\t]*(?:pub[ \\t]+)?fn[ \\t]+[\\w(]",
+        "literals": ["pub", "fn"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:pub[ \\t]+)?(?:(?:struct|enum|interface|union)[ \\t]+(?:C\\.|JS\\.)?[A-Z_@]|type[ \\t]+[A-Z]\\w*[^\\n=]*=|const[ \\t]*(?:\\(|\\w+[ \\t]*=))",
+        "literals": ["pub", "struct", "enum", "interface", "union", "type", "const"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*import[ \\t]+[a-z][\\w.]*\\s*(?:\\{|as[ \\t]|//|$)",
+        "literals": ["import"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*module[ \\t]+\\w+\\s*\\z",
+        "literals": ["module"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:#(?:flag|include|insert|define|pkgconfig|preinclude|postinclude)[ \\t]|@\\[\\w|\\$(?:if|for)[ \\t])",
+        "literals": ["#flag", "#include", "#insert", "#define", "#pkgconfig", "#preinclude", "#postinclude", "@[", "$if", "$for"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:mut[ \\t]+\\w+[^\\n]*:=|(?:e?println|assert)[ \\t(]|for[ \\t]+\\w+(?:,[ \\t]*\\w+)?[ \\t]+in[ \\t]|__global\\b)",
+        "literals": ["mut", "println", "eprintln", "assert", "for", "__global"],
+        "anchored": true
+      }
+    ],
     "keywords": [
       "break",
       "const ",
@@ -9133,6 +9192,28 @@
       "== "
     ],
     "extensions": ["vg", "vh", "v"],
+    "heuristics": [
+      {
+        "pattern": "(?m)^[ \\t]*end(?:module|primitive|function|task|generate|case)\\b",
+        "literals": ["endmodule", "endprimitive", "endfunction", "endtask", "endgenerate", "endcase"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*`(?:define|undef|ifn?def|elsif|else|endif|include|timescale|default_nettype|celldefine|resetall)\\b",
+        "literals": ["`define", "`undef", "`ifdef", "`ifndef", "`elsif", "`else", "`endif", "`include", "`timescale", "`default_nettype", "`celldefine", "`resetall"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:always|initial)(?:_ff|_comb|_latch)?(?:[ \\t]*[@#]|[ \\t]+begin\\b|\\s*$)",
+        "literals": ["always", "initial"],
+        "anchored": true
+      },
+      {
+        "pattern": "(?m)^[ \\t]*(?:input|output|inout|wire|reg|integer|genvar|parameter|localparam|assign|defparam)[ \\t][^\\n]*[;,)\\]=]",
+        "literals": ["input", "output", "inout", "wire", "reg", "integer", "genvar", "parameter", "localparam", "assign", "defparam"],
+        "anchored": true
+      }
+    ],
     "keywords": [
       "module",
       "endmodule",
