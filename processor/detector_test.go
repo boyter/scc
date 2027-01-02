@@ -548,6 +548,59 @@ func TestGuessLanguageProGuard(t *testing.T) {
 	}
 }
 
+// V, Coq and Verilog all use .v, and counting keywords cannot tell them apart:
+// "end" is inside "append", "type " is in any Coq comment and "input" is a fine
+// name for a variable in V. Most of these went to one of the other two.
+func TestGuessLanguageSharedV(t *testing.T) {
+	ProcessConstants()
+
+	tests := []struct {
+		name     string
+		language string
+		content  string
+	}{
+		{"V test file", "V", "module strconv\n\n// the output always ends with a zero\nfn test_append() {\n\tinput := 'begin'\n\tmut res := []u8{}\n\tassert quote(input) == res.bytestr()\n}\n"},
+		{"V type alias", "V", "module json2\n\npub type Input = Any\n"},
+		{"V cgo flags", "V", "module vorbis\n\n#flag linux -lm\n\n$if windows {\n\t#include <input.h>\n}\n"},
+		{"V module on its own", "V", "module append\n"},
+		{"Coq axiom", "Coq", "(** This type is what the import of older files return. *)\nAxiom proof_admitted : False.\nLtac admit := clear; abstract case proof_admitted.\n"},
+		{"Coq goal", "Coq", "(* a match in the type of the enum *)\nGoal True.\n  exact I.\nQed.\n"},
+		{"Coq section", "Coq", "Section Input.\n  Variable output : nat.\n  Let wire := output.\nEnd Input.\n"},
+		{"Coq options", "Coq", "(* input and output of register type *)\nUnset Strict Implicit.\nSet Implicit Arguments.\n"},
+		{"Verilog module", "Verilog", "/*\n  Module Name: counter\n  Import the type in the const struct.\n*/\nmodule counter\n  (input clk, output reg [3:0] q);\n  always @(posedge clk) q <= q + 1;\nendmodule\n"},
+		{"Verilog defines", "Verilog", "// import the const, return the enum in the type\n`ifndef WIDTH\n`define WIDTH 8\n`endif\n"},
+		{"Verilog attribute", "Verilog", "(* keep *)\nmodule top;\n  initial begin\n    $display(\"Qed\");\n  end\nendmodule\n"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			possible, _ := DetectLanguage("file.v")
+			if len(possible) != 3 {
+				t.Fatalf("Expected three languages for .v got %v", possible)
+			}
+			if got := DetermineLanguage("file.v", "", possible, []byte(test.content)); got != test.language {
+				t.Errorf("Expected %s got %s", test.language, got)
+			}
+		})
+	}
+}
+
+// When every candidate has heuristics and none of them matches the keywords
+// still have to decide, rather than leave the file without a language.
+func TestGuessLanguageKeywordsWhenNoHeuristicMatches(t *testing.T) {
+	ProcessConstants()
+
+	possible, _ := DetectLanguage("file.v")
+	for language, content := range map[string]string{
+		"Coq":     "(* Theorem and Lemma and Proof and Definition *)\n",
+		"Verilog": "// module, endmodule, posedge, negedge and wire\n",
+	} {
+		if got := DetermineLanguage("file.v", "", possible, []byte(content)); got != language {
+			t.Errorf("Expected %s got %q", language, got)
+		}
+	}
+}
+
 func TestGuessLanguageSystemVerilog(t *testing.T) {
 	ProcessConstants()
 
